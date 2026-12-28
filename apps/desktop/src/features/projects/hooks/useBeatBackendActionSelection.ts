@@ -41,6 +41,7 @@ export function useBeatBackendActionSelection() {
     staleTime: Infinity,
   });
 
+  const effectiveBeatBackend = resolveBeatBackendActionSelection(defaultBeatAnalysisBackend).beat_backend;
   const beatBackendForAction = useCallback(async (): Promise<BeatBackendActionSelection> => {
     const mobileCapabilities = mobileCapabilitiesQuery.data;
     const mobileRuntime = isAndroidRuntime() || mobileCapabilities !== null && mobileCapabilities !== undefined;
@@ -51,8 +52,8 @@ export function useBeatBackendActionSelection() {
     ) {
       throw new Error(ADVANCED_BEAT_UNAVAILABLE_MESSAGE);
     }
-    return resolveBeatBackendActionSelection(defaultBeatAnalysisBackend);
-  }, [defaultBeatAnalysisBackend, mobileCapabilitiesQuery.data]);
+    return { beat_backend: effectiveBeatBackend };
+  }, [defaultBeatAnalysisBackend, effectiveBeatBackend, mobileCapabilitiesQuery.data]);
 
-  return { beatBackendForAction };
+  return { beatBackendForAction, effectiveBeatBackend };
 }

@@ -2,6 +2,8 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LyricsResponse } from "./lib/api";
+import { processingSupport } from "./lib/capabilities";
+import { DEFAULT_ANALYSIS_PREFERENCES } from "./lib/preferences";
 import { resolveBeatBackendActionSelection } from "./features/projects/hooks/useBeatBackendActionSelection";
 import {
   resetAppTestHarness,
@@ -41,12 +43,22 @@ describe("Desktop app project analysis mix", () => {
   beforeEach(resetAppTestHarness);
 
   it("forces Built-in only when Beat This was intentionally excluded from the package", () => {
-    expect(
-      resolveBeatBackendActionSelection("beat-this", {
-        androidRuntime: false,
-        beatThisIncluded: false,
-      }),
-    ).toEqual({ beat_backend: "built-in" });
+    const saved = { ...DEFAULT_ANALYSIS_PREFERENCES, defaultBeatAnalysisBackend: "beat-this" as const };
+    const beats = {
+      recommended_backend: "built-in",
+      backends: ["built-in", "beat-this"].map((id) => ({
+        id, label: id, description: id, experimental: false, desktopOnly: false,
+        availability: id === "built-in" ? "available" : "unavailable", available: id === "built-in",
+      })),
+    };
+    for (const beatThisIncluded of [false, true]) {
+      const { beat_backend } = resolveBeatBackendActionSelection(saved.defaultBeatAnalysisBackend, {
+        androidRuntime: false, beatThisIncluded,
+      });
+      expect(beat_backend).toBe(beatThisIncluded ? "beat-this" : "built-in");
+      expect(processingSupport({ beats }, { ...saved, defaultBeatAnalysisBackend: beat_backend }).analyze)
+        .toBe(!beatThisIncluded);
+    }
   });
 
   it.each(["built-in", "beat-this"] as const)(
@@ -381,7 +393,7 @@ describe("Desktop app project analysis mix", () => {
     expect(mockAnalyzeProject).toHaveBeenCalledWith("proj_123", { beat_backend: "beat-this" });
   });
 
-  it("submits saved Beat This when a normal install reports it unavailable", async () => {
+  it("keeps an unavailable saved beat choice without submitting it", async () => {
     const user = userEvent.setup();
     setProjectAnalysis("proj_123", null);
     window.localStorage.setItem(
@@ -399,7 +411,8 @@ describe("Desktop app project analysis mix", () => {
     await openStudioPanel(user);
     await user.click(screen.getByRole("button", { name: "Analyze Track" }));
 
-    expect(mockAnalyzeProject).toHaveBeenCalledWith("proj_123", { beat_backend: "beat-this" });
+    expect(screen.getByRole("button", { name: "Analyze Track" })).toBeDisabled();
+    expect(mockAnalyzeProject).not.toHaveBeenCalled();
   });
 
   it("keeps Android analysis explicitly on Built-in", async () => {
@@ -629,16 +642,11 @@ describe("Desktop app project analysis mix", () => {
     await user.click(screen.getByRole("button", { name: "Refresh Chords" }));
     await user.click(screen.getByRole("button", { name: "Generate Stems" }));
 
-    expect(mockCreateChords).toHaveBeenCalledWith("proj_123", {
-      backend: "crema-advanced",
-      force: true,
-      overwrite_user_edits: false,
-    });
+    expect(screen.getByRole("button", { name: "Refresh Chords" })).toBeDisabled();
+    expect(mockCreateChords).not.toHaveBeenCalled();
     expect(mockCreateStems).toHaveBeenCalledWith(
       "proj_123",
-      expect.objectContaining({
-        chord_backend: "crema-advanced",
-      }),
+      expect.objectContaining({ chord_backend: "crema-advanced" }),
     );
   });
 

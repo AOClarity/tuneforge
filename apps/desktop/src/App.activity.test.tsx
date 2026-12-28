@@ -5516,13 +5516,13 @@ describe("Desktop app activity", () => {
       status: "failed",
       beat_backend: "beat-this",
       analysis_request: { beat_backend: "beat-this", force: true, include_tempo: true },
-      error_message: "ADVANCED_BEAT_BACKEND_FAILED: Not enough free space to install Advanced Beat Analysis. Free 9.4 MB, then retry.",
+      error_message: "ADVANCED_BEAT_BACKEND_FAILED: Not enough free space to install Advanced Beat Analysis. Free up space on your device and retry.",
     })]);
 
     renderApp(["/activity"]);
 
     expect(await screen.findByText(
-      "Not enough free space to install Advanced Beat Analysis. Free 9.4 MB, then retry.",
+      "Not enough free space to install Advanced Beat Analysis. Free up space on your device and retry.",
     )).toBeInTheDocument();
     expect(screen.queryByText(/ADVANCED_BEAT_BACKEND_FAILED/)).not.toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Retry analysis for Demo Song" }));
@@ -5783,12 +5783,14 @@ describe("Desktop app activity", () => {
     );
   });
 
-  it("hides durable audio re-processing on Android", async () => {
+  it("hides unsupported bulk jobs on Android", async () => {
+    mockGetMobileCapabilities.mockResolvedValue(androidCapabilities);
     const userAgent = vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 15)");
     try {
       renderApp(["/activity"]);
 
       expect(await screen.findByRole("heading", { level: 2, name: "Jobs" })).toBeInTheDocument();
+      expect(screen.queryByRole("group", { name: "Bulk job actions" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /Re-process existing audio as/ })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Detect sections for all projects" })).not.toBeInTheDocument();
     } finally {
@@ -5796,8 +5798,7 @@ describe("Desktop app activity", () => {
     }
   });
 
-  it("submits saved Beat This for bulk analyze when a normal install reports it unavailable", async () => {
-    const user = userEvent.setup();
+  it("disables bulk analysis when the saved beat engine is unavailable", async () => {
     window.localStorage.setItem(
       "tuneforge.ui-preferences",
       JSON.stringify({ defaultBeatAnalysisBackend: "beat-this" }),
@@ -5810,14 +5811,8 @@ describe("Desktop app activity", () => {
     renderApp(["/activity"]);
 
     expect(await screen.findByRole("heading", { level: 2, name: "Jobs" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Analyze all projects" }));
-
-    await waitFor(() =>
-      expect(mockBulkJobs).toHaveBeenCalledWith({
-        job_type: "analyze",
-        beat_backend: "beat-this",
-      }),
-    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "Analyze all projects" })).toBeDisabled());
+    expect(mockBulkJobs).not.toHaveBeenCalled();
   });
 
   it("uses the saved chord backend for bulk stem refresh", async () => {
