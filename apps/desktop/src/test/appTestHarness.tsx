@@ -61,6 +61,9 @@ const {
   mockInvokeImplementation,
   mockListProjects,
   mockImportProject,
+  mockImportFromYoutube,
+  mockImportFromNavidrome,
+  mockGetNavidromeStatus,
   mockGetProject,
   mockGetAnalysis,
   mockGetChords,
@@ -1784,6 +1787,7 @@ const {
   }));
   const mockGetRuntimePlatform = vi.fn((): "android" | "ios" | null => null);
   const mockGetMobileCapabilities = vi.fn(async (): Promise<unknown> => null);
+  const mockGetNavidromeStatus = vi.fn(async (): Promise<{ configured: boolean }> => ({ configured: true }));
   const mockGetExportCapabilities = vi.fn(async (): Promise<ExportCapabilitiesResponse> => ({
     capabilities: {
       platform: "desktop",
@@ -1943,6 +1947,18 @@ const {
       }),
     );
     return { project: clone(project) };
+  });
+  const mockImportFromYoutube = vi.fn(async (body: { ref: string; display_name?: string | null }) => {
+    return mockImportProject({
+      source_path: `/sources/youtube/${body.ref}`,
+      display_name: body.display_name ?? undefined,
+    });
+  });
+  const mockImportFromNavidrome = vi.fn(async (body: { ref: string; display_name?: string | null }) => {
+    return mockImportProject({
+      source_path: `/sources/navidrome/${body.ref}`,
+      display_name: body.display_name ?? undefined,
+    });
   });
   const mockGetProject = vi.fn(async (projectId: string) => ({ project: clone(getProjectOrThrow(projectId)) }));
   const mockGetAnalysis = vi.fn(async (projectId: string) => ({ analysis: clone(state.analysisByProject[projectId] ?? null) }));
@@ -2861,6 +2877,9 @@ const {
     mockInvokeImplementation,
     mockListProjects,
     mockImportProject,
+    mockImportFromYoutube,
+    mockImportFromNavidrome,
+    mockGetNavidromeStatus,
     mockGetProject,
     mockGetAnalysis,
     mockGetChords,
@@ -2955,6 +2974,9 @@ export {
   mockInvokeImplementation,
   mockListProjects,
   mockImportProject,
+  mockImportFromYoutube,
+  mockImportFromNavidrome,
+  mockGetNavidromeStatus,
   mockGetProject,
   mockGetAnalysis,
   mockGetChords,
@@ -3034,6 +3056,9 @@ vi.mock("../lib/api", async (importOriginal) => {
       getExportCapabilities: mockGetExportCapabilities,
       listProjects: mockListProjects,
       importProject: mockImportProject,
+      importFromYoutube: mockImportFromYoutube,
+      importFromNavidrome: mockImportFromNavidrome,
+      getNavidromeStatus: mockGetNavidromeStatus,
       getProject: mockGetProject,
       getAnalysis: mockGetAnalysis,
       getChords: mockGetChords,
@@ -3479,6 +3504,10 @@ export function resetAppTestHarness() {
   getMockMediaDevices().reset();
   mockListProjects.mockClear();
   mockImportProject.mockClear();
+  mockImportFromYoutube.mockClear();
+  mockImportFromNavidrome.mockClear();
+  mockGetNavidromeStatus.mockReset();
+  mockGetNavidromeStatus.mockResolvedValue({ configured: true });
   mockGetProject.mockClear();
   mockGetAnalysis.mockClear();
   mockGetChords.mockClear();

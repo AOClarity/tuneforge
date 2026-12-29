@@ -296,6 +296,8 @@ export function LibraryView() {
   const [searchDraft, setSearchDraft] = useState("");
   const [importNotice, setImportNotice] = useState<ImportNotice | null>(null);
   const [importPendingPhase, setImportPendingPhase] = useState<ImportPendingPhase | null>(null);
+  const [youtubeDraft, setYoutubeDraft] = useState("");
+  const [navidromeDraft, setNavidromeDraft] = useState("");
   const deferredSearch = useDeferredValue(searchDraft.trim());
   const showSubtitle = informationDensity !== "minimal";
   const mobileCapabilitiesQuery = useQuery({
@@ -453,6 +455,51 @@ export function LibraryView() {
     },
   });
 
+  const sourceImportMutation = useMutation({
+    mutationFn: async ({ source, ref }: { source: "youtube" | "navidrome"; ref: string }) => {
+      const preferredFormat = defaultDurableAudioFormat;
+      const { capabilities } = await queryClient.fetchQuery({
+        queryKey: DURABLE_AUDIO_CAPABILITIES_QUERY_KEY,
+        queryFn: api.getExportCapabilities,
+        staleTime: Infinity,
+      });
+      const durableFormat = requireDurableAudioActionFormat(capabilities, preferredFormat);
+      const beatBackendSelection = await beatBackendForAction();
+      const backendSelection = await chordBackendForImport();
+      const payload = {
+        ref: ref.trim(),
+        ...(durableFormat.outputFormat ? { output_format: durableFormat.outputFormat } : {}),
+        beat_backend: beatBackendSelection.beat_backend,
+        chord_backend: backendSelection.backend,
+        stem_model: defaultStemModel,
+        ...(backendSelection.backend_fallback_from
+          ? { chord_backend_fallback_from: backendSelection.backend_fallback_from }
+          : {}),
+      };
+      const response =
+        source === "youtube"
+          ? await api.importFromYoutube(payload)
+          : await api.importFromNavidrome(payload);
+      return { source, project: response.project };
+    },
+    onMutate: () => {
+      setImportNotice(null);
+    },
+    onSuccess: async (result) => {
+      await queryClient.invalidateQueries({ queryKey: ["projects"] });
+      setImportNotice({
+        kind: "summary",
+        message: `Added "${result.project.display_name}" from ${
+          result.source === "youtube" ? "YouTube" : "Navidrome"
+        }.`,
+      });
+    },
+    onError: (error) => {
+      const message = getImportErrorMessage(error);
+      setImportNotice({ kind: "error", message });
+    },
+  });
+
   const projectPages = projectsData?.pages ?? [];
   const projects = projectPages.flatMap((page) => page.projects);
   const loadedProjectCount = projects.length;
@@ -535,6 +582,61 @@ export function LibraryView() {
           ) : null}
         </div>
       ) : null}
+
+      <div className="panel library-source-panel">
+        <div className="library-source-panel__field">
+          <label className="search-field">
+            <span className="search-field__label">Add from YouTube</span>
+            <input
+              aria-label="YouTube URL or search"
+              className="search-field__input"
+              placeholder="YouTube URL or search"
+              type="text"
+              value={youtubeDraft}
+              onChange={(event) => setYoutubeDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && youtubeDraft.trim()) {
+                  sourceImportMutation.mutate({ source: "youtube", ref: youtubeDraft });
+                }
+              }}
+            />
+          </label>
+          <button
+            className="button button--primary"
+            type="button"
+            disabled={sourceImportMutation.isPending || !youtubeDraft.trim()}
+            onClick={() => sourceImportMutation.mutate({ source: "youtube", ref: youtubeDraft })}
+          >
+            Add from YouTube
+          </button>
+        </div>
+        <div className="library-source-panel__field">
+          <label className="search-field">
+            <span className="search-field__label">Add from Navidrome</span>
+            <input
+              aria-label="Navidrome track id or search"
+              className="search-field__input"
+              placeholder="Navidrome track id or search"
+              type="text"
+              value={navidromeDraft}
+              onChange={(event) => setNavidromeDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && navidromeDraft.trim()) {
+                  sourceImportMutation.mutate({ source: "navidrome", ref: navidromeDraft });
+                }
+              }}
+            />
+          </label>
+          <button
+            className="button button--primary"
+            type="button"
+            disabled={sourceImportMutation.isPending || !navidromeDraft.trim()}
+            onClick={() => sourceImportMutation.mutate({ source: "navidrome", ref: navidromeDraft })}
+          >
+            Add from Navidrome
+          </button>
+        </div>
+      </div>
 
       <div className="panel library-toolbar">
         <label className="search-field">

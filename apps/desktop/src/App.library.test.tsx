@@ -7,6 +7,8 @@ import {
   mockGetProject,
   mockGetExportCapabilities,
   mockImportProject,
+  mockImportFromYoutube,
+  mockImportFromNavidrome,
   mockListProjects,
   mockOpen,
   renderApp,
@@ -931,5 +933,61 @@ describe("Desktop app library", () => {
     expect(mockDeleteProject).toHaveBeenCalledWith("proj_123");
     expect(await screen.findByRole("heading", { name: "Practice Projects" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "No projects yet" })).toBeInTheDocument();
+  });
+});
+
+describe("Library add-from-source panel", () => {
+  beforeEach(resetAppTestHarness);
+
+  it("submits a YouTube source and refreshes the library", async () => {
+    const user = userEvent.setup();
+    renderApp(["/"]);
+
+    expect(await screen.findByRole("heading", { name: "Practice Projects" })).toBeInTheDocument();
+    await user.type(
+      screen.getByLabelText("YouTube URL or search"),
+      "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    );
+    await user.click(screen.getByRole("button", { name: "Add from YouTube" }));
+
+    await waitFor(() => expect(mockImportFromYoutube).toHaveBeenCalledTimes(1));
+    expect(mockImportFromYoutube).toHaveBeenCalledWith(
+      expect.objectContaining({ ref: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }),
+    );
+    const status = await screen.findByRole("status");
+    expect(within(status).getByText(/Added .* from YouTube/)).toBeInTheDocument();
+  });
+
+  it("submits a Navidrome source and refreshes the library", async () => {
+    const user = userEvent.setup();
+    renderApp(["/"]);
+
+    expect(await screen.findByRole("heading", { name: "Practice Projects" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Navidrome track id or search"), "track-12345678");
+    await user.click(screen.getByRole("button", { name: "Add from Navidrome" }));
+
+    await waitFor(() => expect(mockImportFromNavidrome).toHaveBeenCalledTimes(1));
+    expect(mockImportFromNavidrome).toHaveBeenCalledWith(
+      expect.objectContaining({ ref: "track-12345678" }),
+    );
+    const status = await screen.findByRole("status");
+    expect(within(status).getByText(/Added .* from Navidrome/)).toBeInTheDocument();
+  });
+
+  it("renders the source fetch error message", async () => {
+    const user = userEvent.setup();
+    mockImportFromNavidrome.mockRejectedValueOnce(
+      Object.assign(new Error("Navidrome credentials are not configured"), {
+        code: "SOURCE_NAS_NOT_CONFIGURED",
+      }),
+    );
+    renderApp(["/"]);
+
+    expect(await screen.findByRole("heading", { name: "Practice Projects" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Navidrome track id or search"), "track-12345678");
+    await user.click(screen.getByRole("button", { name: "Add from Navidrome" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Navidrome credentials are not configured");
   });
 });
