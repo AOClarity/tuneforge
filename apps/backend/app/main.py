@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -67,6 +68,25 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+_enable_debug_access_log = os.environ.get("TUNEFORGE_ACCESS_LOG") == "1"
+
+if _enable_debug_access_log:
+    _access_logger = logging.getLogger("tuneforge.access")
+
+    @app.middleware("http")
+    async def log_requests(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith(settings.api_prefix):
+            _access_logger.info(
+                "ACCESS %s %s -> %s origin=%r ua=%r",
+                request.method,
+                request.url.path,
+                response.status_code,
+                request.headers.get("origin"),
+                request.headers.get("user-agent", "")[:120],
+            )
+        return response
 
 
 @app.exception_handler(AppError)
