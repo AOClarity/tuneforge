@@ -48,6 +48,21 @@ fn main() {
         ]);
     } else if env::var("CARGO_CFG_TARGET_OS").unwrap() == "macos" {
         configure.arg("-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0");
+    } else if env::var("CARGO_CFG_TARGET_OS").unwrap() == "ios" {
+        // Compile the C++ core for iOS rather than the host (macOS) toolchain.
+        // `CMAKE_SYSTEM_NAME=iOS` selects the iOS cross-compiler; the sysroot
+        // picks simulator vs device based on Rust's `target_abi`.
+        configure.args(["-DCMAKE_SYSTEM_NAME=iOS"]);
+        let abi = env::var("CARGO_CFG_TARGET_ABI").unwrap_or_default();
+        if abi == "sim" {
+            configure.args(["-DCMAKE_OSX_SYSROOT=iphonesimulator"]);
+        } else {
+            configure.args(["-DCMAKE_OSX_SYSROOT=iphoneos"]);
+        }
+        configure.args([
+            "-DCMAKE_OSX_ARCHITECTURES=arm64",
+            "-DCMAKE_OSX_DEPLOYMENT_TARGET=15.0",
+        ]);
     }
     run(&mut configure);
     run(Command::new(&cmake).args(["--build"]).arg(&output).args([
