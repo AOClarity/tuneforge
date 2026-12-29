@@ -2,7 +2,14 @@ import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } fro
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { confirm } from "@tauri-apps/plugin-dialog";
-import { api, type BeatBackendSchema, type ChordBackendSchema, type StemModelSchema } from "../../lib/api";
+import {
+  api,
+  getRemoteApiBaseUrl,
+  setRemoteApiBaseUrl,
+  type BeatBackendSchema,
+  type ChordBackendSchema,
+  type StemModelSchema,
+} from "../../lib/api";
 import { FRONTEND_VERSION_INFO } from "../../lib/buildInfo";
 import { usePackageIdentity } from "../../lib/packageIdentity";
 import { DURABLE_AUDIO_CAPABILITIES_QUERY_KEY } from "../../lib/durableAudio";
@@ -741,6 +748,8 @@ export function SettingsView() {
   const [availabilityRetrying, setAvailabilityRetrying] = useState(false);
   const [isNativeValidationBusy, setIsNativeValidationBusy] = useState(false);
   const [nativeValidationStatus, setNativeValidationStatus] = useState<SnapshotStatus | null>(null);
+  const [remoteApiBaseUrlDraft, setRemoteApiBaseUrlDraft] = useState(() => getRemoteApiBaseUrl());
+  const [remoteApiStatus, setRemoteApiStatus] = useState<SnapshotStatus | null>(null);
   const tauriRuntime = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
   const webAudioForced = tauriRuntime && isWebAudioBackendForced();
   const normalTauriAudio = tauriRuntime && !webAudioForced;
@@ -1591,6 +1600,58 @@ export function SettingsView() {
             </button>
           </div>
         </div>
+      </div>
+
+      <div className="panel settings-panel" aria-labelledby="backend-title">
+        <div className="panel-heading">
+          <div>
+            <h2 id="backend-title">Backend</h2>
+            <p className="subpanel__copy">
+              Remote backend base URL used by the iOS build to reach the Mac over LAN/Tailscale.
+              Leave blank to use the build default.
+            </p>
+          </div>
+        </div>
+
+        <label className="settings-field">
+          <span>Remote backend URL</span>
+          <input
+            type="text"
+            inputMode="url"
+            spellCheck={false}
+            value={remoteApiBaseUrlDraft}
+            onChange={(event) => setRemoteApiBaseUrlDraft(event.target.value)}
+            placeholder="http://100.94.194.68:8765"
+          />
+        </label>
+        <div className="button-row">
+          <button
+            className="button button--small"
+            onClick={() => {
+              setRemoteApiBaseUrl(remoteApiBaseUrlDraft.trim() || null);
+              setRemoteApiBaseUrlDraft(getRemoteApiBaseUrl());
+              setRemoteApiStatus({
+                tone: "default",
+                message: remoteApiBaseUrlDraft.trim()
+                  ? "Backend URL saved. Restart the app to apply."
+                  : "Backend URL reset to the build default. Restart the app to apply.",
+              });
+            }}
+            type="button"
+          >
+            Save
+          </button>
+        </div>
+        {remoteApiStatus ? (
+          <p
+            className={remoteApiStatus.tone === "error"
+              ? "settings-feedback settings-feedback--error"
+              : "settings-feedback settings-feedback--success"}
+            role="status"
+          >
+            {remoteApiStatus.message}
+          </p>
+        ) : null}
       </div>
 
       <div className="panel settings-panel">

@@ -4,9 +4,47 @@ import type { components, MobileCapabilities, MobileJobSchema, paths } from "@tu
 import { normalizeApiDateTime } from "./datetime";
 
 const DEFAULT_API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8765";
+// iOS builds reach a remote desktop backend over LAN/Tailscale instead of the
+// embedded iOS stub bridge. This default is overridable via VITE_API_BASE_URL at
+// build time or the persisted "Backend" setting at runtime.
+const DEFAULT_IOS_REMOTE_API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ?? "http://100.94.194.68:8765";
+const IOS_REMOTE_API_BASE_URL_KEY = "tuneforge.remote-api-base-url";
 const EMBEDDED_MOBILE_API_BASE_URL = "mobile://embedded";
 let apiBaseUrl = DEFAULT_API_BASE_URL;
 let runtimeInitPromise: Promise<string> | null = null;
+
+function readStoredRemoteApiBaseUrl(): string | null {
+  try {
+    const stored = typeof localStorage !== "undefined"
+      ? localStorage.getItem(IOS_REMOTE_API_BASE_URL_KEY)
+      : null;
+    return stored && stored.trim() ? stored.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredRemoteApiBaseUrl(baseUrl: string | null) {
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (baseUrl && baseUrl.trim()) {
+      localStorage.setItem(IOS_REMOTE_API_BASE_URL_KEY, baseUrl.trim());
+    } else {
+      localStorage.removeItem(IOS_REMOTE_API_BASE_URL_KEY);
+    }
+  } catch {
+    // Persisting the remote base URL is best-effort; the runtime value still applies.
+  }
+}
+
+export function getRemoteApiBaseUrl() {
+  return readStoredRemoteApiBaseUrl() ?? DEFAULT_IOS_REMOTE_API_BASE_URL;
+}
+
+export function setRemoteApiBaseUrl(baseUrl: string | null) {
+  writeStoredRemoteApiBaseUrl(baseUrl);
+}
 
 type ErrorResponse = {
   error: {
@@ -2711,10 +2749,21 @@ export async function initializeApi() {
 
       try {
         const platform = await invoke<"android" | "ios" | null>("mobile_runtime_platform");
-        if (platform === "android" || platform === "ios") {
+        if (platform === "android") {
           runtimePlatform = platform;
           apiBaseUrl = EMBEDDED_MOBILE_API_BASE_URL;
           activeClient = createMobileTuneForgeClient(platform);
+          return apiBaseUrl;
+        }
+        if (platform === "ios") {
+          // The iOS build talks to the Mac Python backend over LAN/Tailscale via
+          // the same HTTP client the desktop app uses, so every analysis, chord,
+          // stem, export, and source feature is available. runtimePlatform stays
+          // null so the UI uses the desktop (un-gated) code paths.
+          runtimePlatform = null;
+          apiBaseUrl = getRemoteApiBaseUrl();
+          client = createClient<paths>({ baseUrl: apiBaseUrl });
+          activeClient = createHttpTuneForgeClient();
           return apiBaseUrl;
         }
       } catch {

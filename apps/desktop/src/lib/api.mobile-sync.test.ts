@@ -81,6 +81,7 @@ async function loadMobileApi() {
 describe("mobile sync API adapter", () => {
   beforeEach(() => {
     vi.resetModules();
+    window.localStorage.clear();
     mockConvertFileSrc.mockClear();
     mockInvoke.mockReset();
     mockInvoke.mockImplementation(async (command: string) => {
@@ -159,18 +160,30 @@ describe("mobile sync API adapter", () => {
     });
   });
 
-  it("routes iOS through mobile IPC without an HTTP fallback", async () => {
+  it("routes iOS through the remote HTTP client instead of mobile IPC", async () => {
     mockInvoke.mockResolvedValueOnce("ios");
     const apiModule = await import("./api");
-    await expect(apiModule.initializeApi()).resolves.toBe("mobile://embedded");
+    await expect(apiModule.initializeApi()).resolves.toBe("http://100.94.194.68:8765");
+    expect(apiModule.getRuntimePlatform()).toBeNull();
+    expect(apiModule.getApiBaseUrl()).toBe("http://100.94.194.68:8765");
     mockInvoke.mockClear();
 
-    const stemModels = await apiModule.api.listStemModels();
-    expect(stemModels.models.every((model) => !model.available)).toBe(true);
+    // Artifact streams resolve against the remote HTTP base URL, not the
+    // ephemeral mobile media transport.
+    expect(apiModule.api.streamArtifactUrl("art_0123456789abcdef0123456789ab")).toBe(
+      "http://100.94.194.68:8765/api/v1/artifacts/art_0123456789abcdef0123456789ab/stream",
+    );
+    expect(mockInvoke).not.toHaveBeenCalledWith("mobile_media_base_url", undefined);
     expect(mockInvoke).not.toHaveBeenCalledWith("mobile_capabilities", undefined);
-    await apiModule.api.getHealth();
+  });
 
-    expect(mockInvoke).toHaveBeenCalledWith("mobile_get_health", undefined);
+  it("honors a persisted remote backend base URL for iOS", async () => {
+    mockInvoke.mockResolvedValueOnce("ios");
+    window.localStorage.setItem("tuneforge.remote-api-base-url", "http://192.168.1.50:8765");
+    const apiModule = await import("./api");
+    await expect(apiModule.initializeApi()).resolves.toBe("http://192.168.1.50:8765");
+    expect(apiModule.getRuntimePlatform()).toBeNull();
+    expect(apiModule.getRemoteApiBaseUrl()).toBe("http://192.168.1.50:8765");
   });
 
   it("fails closed when an embedded mobile runtime cannot report platform identity", async () => {
