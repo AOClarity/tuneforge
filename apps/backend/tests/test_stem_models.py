@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 import soundfile as sf
 
 from app.config import get_settings
@@ -21,14 +22,63 @@ def test_stem_models_route_exposes_default_and_two_stems_model(client):
     assert [(model["id"], model["label"]) for model in models] == [
         ("htdemucs_6s", "Default (6 stems model)"),
         ("htdemucs_ft", "2 stems model"),
+        ("bs_roformer_sw", "BS-Roformer SW (6 stems)"),
     ]
     assert models[0]["default"] is True
     assert models[0]["sourceCount"] == 6
     assert models[1]["sourceCount"] == 2
+    assert models[2]["sourceCount"] == 6
 
 
 def test_stem_model_resolver_defaults_to_six_stems_model():
     assert resolve_stem_model(None).id == "htdemucs_6s"
+
+
+def test_stem_model_registry_accepts_bs_roformer_sw_and_keeps_existing_ids():
+    from app.services.stem_models import STEM_MODELS, resolve_stem_model_id
+
+    roformer = STEM_MODELS["bs_roformer_sw"]
+    assert roformer.mode == "six_stems"
+    assert roformer.sources == ("vocals", "drums", "bass", "guitar", "piano", "other")
+    assert resolve_stem_model_id("bs_roformer_sw") == "bs_roformer_sw"
+    assert resolve_stem_model_id("bs_roformer") == "bs_roformer_sw"
+    assert resolve_stem_model_id("roformer") == "bs_roformer_sw"
+    # Existing ids and aliases keep resolving to themselves.
+    assert resolve_stem_model_id("htdemucs_6s") == "htdemucs_6s"
+    assert resolve_stem_model_id("htdemucs_ft") == "htdemucs_ft"
+    assert resolve_stem_model_id("six_stems") == "htdemucs_6s"
+    assert resolve_stem_model_id("two_stems") == "htdemucs_ft"
+    assert resolve_stem_model(None).id == "htdemucs_6s"
+
+
+def test_stem_model_registry_rejects_unknown_id():
+    from app.errors import AppError
+    from app.services.stem_models import resolve_stem_model_id
+
+    with pytest.raises(AppError) as exc_info:
+        resolve_stem_model_id("not_a_real_model")
+    assert exc_info.value.code == "UNSUPPORTED_STEM_MODEL"
+    assert exc_info.value.status_code == 422
+
+
+def test_roformer_catalog_entry_has_pinned_artifacts():
+    from app.engines.roformer_model import (
+        ROFORMER_CHECKPOINT_FILENAME,
+        ROFORMER_CONFIG_FILENAME,
+        expected_roformer_files,
+        roformer_artifacts,
+    )
+
+    artifacts = roformer_artifacts()
+    names = {artifact.name for artifact in artifacts}
+    assert names == {ROFORMER_CHECKPOINT_FILENAME, ROFORMER_CONFIG_FILENAME}
+    checkpoint = next(item for item in artifacts if item.name == ROFORMER_CHECKPOINT_FILENAME)
+    assert checkpoint.size == 699412152
+    assert checkpoint.sha256 == "24e7d35ee9c64415673d3fd33e06a67cac2c103c5df6267ba1576459c775916e"
+    assert "enerjazzer/BS-ROFO-SW-Fixed/resolve/" in checkpoint.url
+    expected = expected_roformer_files()
+    assert {item.path.name for item in expected} == names
+    assert all(item.size > 0 and item.sha256 for item in expected)
 
 
 def _create_project_without_import_jobs(source_path: Path) -> str:

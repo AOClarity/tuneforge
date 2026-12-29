@@ -348,6 +348,34 @@
       "revision": "481f4ce703f8822b99f4037e9104ba1760e21ea3"
     }
   ],
+  "bs_roformer_sw": [
+    {
+      "name": "BS-Rofo-SW-Fixed.ckpt",
+      "family": "bs-roformer-sw",
+      "variant": "6stem",
+      "origin": "upstream",
+      "conversion": null,
+      "url": "https://huggingface.co/enerjazzer/BS-ROFO-SW-Fixed/resolve/a443a2985534b3bc815ef54a5d446c6a0390f974/BS-Rofo-SW-Fixed.ckpt",
+      "sha256": "24e7d35ee9c64415673d3fd33e06a67cac2c103c5df6267ba1576459c775916e",
+      "size": 699412152,
+      "license": "unknown",
+      "format": "PyTorch checkpoint",
+      "revision": "a443a2985534b3bc815ef54a5d446c6a0390f974"
+    },
+    {
+      "name": "BS-Rofo-SW-Fixed.yaml",
+      "family": "bs-roformer-sw",
+      "variant": "6stem",
+      "origin": "upstream",
+      "conversion": null,
+      "url": "https://huggingface.co/enerjazzer/BS-ROFO-SW-Fixed/resolve/a443a2985534b3bc815ef54a5d446c6a0390f974/BS-Rofo-SW-Fixed.yaml",
+      "sha256": "f9fada9f94e5ba2d2e4600196299459294bc5f532b314c209cc156ac63e4329b",
+      "size": 4613,
+      "license": "unknown",
+      "format": "YAML",
+      "revision": "a443a2985534b3bc815ef54a5d446c6a0390f974"
+    }
+  ],
   "whisper_aliases": {
     "large": "large-v3",
     "turbo": "large-v3-turbo"

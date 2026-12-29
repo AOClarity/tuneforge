@@ -11,11 +11,13 @@ from app.dependency_diagnostics import (
     dependency_diagnostic_error,
 )
 from app.engines.demucs_cache import LEGACY_DEMUCS_MIGRATION, validate_demucs_model_repo
+from app.engines.roformer_model import invalid_roformer_files, roformer_dependency_status
 from app.errors import AppError
 from app.utils.model_bundle import demucs_model_bundle_repo
 
 DEFAULT_STEM_MODEL_ID = "htdemucs_6s"
 TWO_STEMS_MODEL_ID = "htdemucs_ft"
+ROFORMER_STEM_MODEL_ID = "bs_roformer_sw"
 
 SIX_STEM_SOURCES = ("vocals", "drums", "bass", "guitar", "piano", "other")
 TWO_STEM_SOURCES = ("vocals", "instrumental")
@@ -80,6 +82,13 @@ STEM_MODELS: dict[str, StemModelDefinition] = {
         sources=TWO_STEM_SOURCES,
         mode="two_stems",
     ),
+    ROFORMER_STEM_MODEL_ID: StemModelDefinition(
+        id=ROFORMER_STEM_MODEL_ID,
+        label="BS-Roformer SW (6 stems)",
+        description="BS-Roformer SW model that separates vocals, drums, bass, guitar, piano, and other.",
+        sources=SIX_STEM_SOURCES,
+        mode="six_stems",
+    ),
 }
 
 _ALIASES = {
@@ -91,6 +100,11 @@ _ALIASES = {
     "two_stems": TWO_STEMS_MODEL_ID,
     "two_stem": TWO_STEMS_MODEL_ID,
     TWO_STEMS_MODEL_ID: TWO_STEMS_MODEL_ID,
+    "bs_roformer": ROFORMER_STEM_MODEL_ID,
+    "bs_roformer_sw": ROFORMER_STEM_MODEL_ID,
+    "roformer": ROFORMER_STEM_MODEL_ID,
+    "roformer_sw": ROFORMER_STEM_MODEL_ID,
+    ROFORMER_STEM_MODEL_ID: ROFORMER_STEM_MODEL_ID,
 }
 
 def configured_stem_model_repo() -> Path | None:
@@ -150,6 +164,9 @@ def stem_model_availability(model_id: str) -> StemModelAvailability:
     if get_settings().runtime_platform in {"android", "ios", "mobile"}:
         return StemModelAvailability(False, "stem separation is disabled on mobile")
 
+    if model_id == ROFORMER_STEM_MODEL_ID:
+        return _roformer_model_availability()
+
     repo = configured_stem_model_repo()
     if repo is None:
         if importlib.util.find_spec("demucs_infer") is None:
@@ -193,6 +210,32 @@ def model_output_artifact_type(source: str) -> str:
 
 def stem_source_for_artifact_type(artifact_type: str) -> str | None:
     return STEM_ARTIFACT_TYPE_SOURCES.get(artifact_type)
+
+
+def _roformer_model_availability() -> StemModelAvailability:
+    available, reason = roformer_dependency_status()
+    if not available:
+        return StemModelAvailability(
+            False,
+            reason or "BS-Roformer is unavailable, so TuneForge cannot separate stems.",
+            "Install the backend tensor dependencies (torch, einops, rotary-embedding-torch) "
+            "and the pinned BS-Roformer model, then retry.",
+        )
+    invalid_files = invalid_roformer_files()
+    if invalid_files:
+        cache_status = "missing" if any(item.reason == "missing" for item in invalid_files) else "corrupt"
+        return _roformer_model_availability_error(
+            f"Pinned BS-Roformer model files are {cache_status}.",
+            cache_status=cache_status,
+        )
+    return StemModelAvailability(True)
+
+
+def _roformer_model_availability_error(message: str, *, cache_status: str) -> StemModelAvailability:
+    remediation = (
+        "Reinstall the pinned BS-Roformer model assets or repair the model cache, then retry."
+    )
+    return StemModelAvailability(False, message, remediation, cache_status)
 
 
 def _demucs_cache_unavailable(message: str, *, cache_status: str) -> StemModelAvailability:

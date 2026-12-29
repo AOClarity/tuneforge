@@ -75,6 +75,56 @@ def separate_two_stems(
     )
 
 
+ROFORMER_STEM_MODEL_ID = "bs_roformer_sw"
+
+
+def separate_roformer_sources(
+    source_path: Path,
+    output_paths: Mapping[str, Path],
+    *,
+    device: str = "cpu",
+    checkpoint: Path | None = None,
+    config: Path | None = None,
+    float_output: bool = False,
+    on_progress: Callable[[int], None] | None = None,
+    should_cancel: Callable[[], bool] | None = None,
+    register_process: Callable[[subprocess.Popen[str]], None] | None = None,
+    unregister_process: Callable[[], None] | None = None,
+) -> dict[str, object]:
+    from app.engines.roformer_model import roformer_checkpoint_path, roformer_config_path
+
+    checkpoint_path = checkpoint or roformer_checkpoint_path()
+    config_path = config or roformer_config_path()
+    command = [
+        sys.executable,
+        "-m",
+        "app.engines.roformer_worker",
+        "--source",
+        str(source_path),
+        "--checkpoint",
+        str(checkpoint_path),
+        "--config",
+        str(config_path),
+        "--device",
+        device,
+    ]
+    for source, output_path in output_paths.items():
+        command.extend(["--stem", f"{source}={output_path}"])
+    if float_output:
+        command.append("--float-output")
+
+    return _run_demucs_worker(
+        command,
+        expected_outputs=list(output_paths.values()),
+        model=ROFORMER_STEM_MODEL_ID,
+        device=device,
+        on_progress=on_progress,
+        should_cancel=should_cancel,
+        register_process=register_process,
+        unregister_process=unregister_process,
+    )
+
+
 def separate_sources(
     source_path: Path,
     output_paths: Mapping[str, Path],
@@ -89,6 +139,18 @@ def separate_sources(
     register_process: Callable[[subprocess.Popen[str]], None] | None = None,
     unregister_process: Callable[[], None] | None = None,
 ) -> dict[str, object]:
+    if model == ROFORMER_STEM_MODEL_ID:
+        return separate_roformer_sources(
+            source_path,
+            output_paths,
+            device=device,
+            float_output=float_output,
+            on_progress=on_progress,
+            should_cancel=should_cancel,
+            register_process=register_process,
+            unregister_process=unregister_process,
+        )
+
     _require_demucs_dependency()
 
     command = [
