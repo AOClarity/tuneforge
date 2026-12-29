@@ -163,15 +163,15 @@ describe("mobile sync API adapter", () => {
   it("routes iOS through the remote HTTP client instead of mobile IPC", async () => {
     mockInvoke.mockResolvedValueOnce("ios");
     const apiModule = await import("./api");
-    await expect(apiModule.initializeApi()).resolves.toBe("http://100.94.194.68:8765");
+    await expect(apiModule.initializeApi()).resolves.toBe("http://100.94.194.68:8775");
     expect(apiModule.getRuntimePlatform()).toBeNull();
-    expect(apiModule.getApiBaseUrl()).toBe("http://100.94.194.68:8765");
+    expect(apiModule.getApiBaseUrl()).toBe("http://100.94.194.68:8775");
     mockInvoke.mockClear();
 
     // Artifact streams resolve against the remote HTTP base URL, not the
     // ephemeral mobile media transport.
     expect(apiModule.api.streamArtifactUrl("art_0123456789abcdef0123456789ab")).toBe(
-      "http://100.94.194.68:8765/api/v1/artifacts/art_0123456789abcdef0123456789ab/stream",
+      "http://100.94.194.68:8775/api/v1/artifacts/art_0123456789abcdef0123456789ab/stream",
     );
     expect(mockInvoke).not.toHaveBeenCalledWith("mobile_media_base_url", undefined);
     expect(mockInvoke).not.toHaveBeenCalledWith("mobile_capabilities", undefined);
