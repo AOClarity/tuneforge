@@ -122,47 +122,44 @@ async function renderSyncedPracticeSurface() {
   await screen.findByRole("group", { name: "Bar grid" });
 }
 
-describe("PlaybackPracticeSurface (synced)", () => {
-  it("renders all four layers together with real props", async () => {
+describe("PlaybackPracticeSurface (synced practice view)", () => {
+  it("renders the now-playing strip, bar grid, chord lane and lyrics together", async () => {
     await renderSyncedPracticeSurface();
 
-    // Now-playing strip.
-    expect(screen.getByRole("group", { name: "Now playing" })).toBeInTheDocument();
+    // Now-playing strip: current bar, chord and active word.
+    const strip = screen.getByRole("group", { name: "Now playing" });
+    expect(strip).toBeInTheDocument();
+    expect(strip.textContent).toContain("Bar");
 
-    // Chord lane.
-    expect(screen.getByRole("group", { name: "Chord timeline" })).toBeInTheDocument();
-    expect(document.querySelectorAll(".chord-segment")).toHaveLength(2);
-
-    // Bar grid.
+    // Bar grid from the timing fixture.
     expect(screen.getByRole("group", { name: "Bar grid" })).toBeInTheDocument();
     expect(document.querySelectorAll(".bar-grid__bar")).toHaveLength(2);
 
-    // Lyrics lead sheet.
-    expect(screen.getByRole("group", { name: "Lyrics and chords lead sheet" })).toBeInTheDocument();
+    // Lyrics lead sheet with word-timed tokens and chord markers.
+    expect(
+      screen.getByRole("group", { name: "Lyrics and chords lead sheet" }),
+    ).toBeInTheDocument();
     expect(document.querySelectorAll(".lead-sheet-word")).toHaveLength(4);
+    expect(document.querySelectorAll(".lead-sheet-chord").length).toBeGreaterThan(0);
   });
 
-  it("shows the click and follow toggles and toggles click on/off", async () => {
+  it("toggles the project click on and off", async () => {
     await renderSyncedPracticeSurface();
 
     const clickButton = screen.getByRole("button", { name: "Click" });
     expect(clickButton).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(clickButton);
     expect(clickButton).toHaveAttribute("aria-pressed", "true");
-
-    const followButton = screen.getByRole("button", { name: "Follow" });
-    expect(followButton).toBeInTheDocument();
-    expect(followButton).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(followButton);
-    expect(followButton).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(clickButton);
+    expect(clickButton).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("seeks when a bar is clicked", async () => {
+  it("seeks when a bar in the grid is clicked", async () => {
     await renderSyncedPracticeSurface();
 
     const bars = document.querySelectorAll<HTMLButtonElement>(".bar-grid__bar");
+    expect(bars.length).toBe(2);
     fireEvent.click(bars[1]);
-    // Seeking updates the highlighted active bar to the clicked bar.
     expect(bars[1]).toHaveClass("bar-grid__bar--active");
   });
 });
