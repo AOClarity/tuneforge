@@ -82,13 +82,10 @@ if _enable_debug_access_log:
     async def log_requests(request: Request, call_next):
         response = await call_next(request)
         if request.url.path.startswith(settings.api_prefix):
-            _access_logger.info(
-                "ACCESS %s %s -> %s origin=%r ua=%r",
-                request.method,
-                request.url.path,
-                response.status_code,
-                request.headers.get("origin"),
-                request.headers.get("user-agent", "")[:120],
+            print(
+                f"ACCESS {request.method} {request.url.path} -> {response.status_code} "
+                f"origin={request.headers.get('origin')!r} ua={request.headers.get('user-agent', '')[:120]!r}",
+                flush=True,
             )
         return response
 
