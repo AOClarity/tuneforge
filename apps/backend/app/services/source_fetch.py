@@ -187,6 +187,8 @@ def _convert_to_wav(source: Path, destination: Path) -> Path:
         str(TARGET_SAMPLE_RATE),
         "-c:a",
         "pcm_s16le",
+        "-f",
+        "wav",
         str(destination),
     ]
     try:
@@ -223,6 +225,14 @@ def _is_bot_check(text: str) -> bool:
     return any(marker in lowered for marker in _BOT_CHECK_MARKERS)
 
 
+def _youtube_target(ref: str) -> str:
+    """A bare search term has to be handed to yt-dlp as a `ytsearch1:` pseudo-URL."""
+    stripped = ref.strip()
+    if "://" in stripped or stripped.startswith("ytsearch"):
+        return stripped
+    return f"ytsearch1:{stripped}"
+
+
 def _download_youtube_audio(
     ref: str,
     work_dir: Path,
@@ -244,7 +254,7 @@ def _download_youtube_audio(
         "after_move:duration",
         "-o",
         str(work_dir / "%(id)s.%(ext)s"),
-        ref,
+        _youtube_target(ref),
     ]
     result = _run_yt_dlp(base_args)
     if result.returncode != 0:
@@ -302,6 +312,17 @@ def _download_youtube_audio(
     return output_path, {"duration_seconds": reported_duration}
 
 
+def _resolve_youtube_search(ref: str) -> str | None:
+    """Resolve a bare search term to a video id so the cache can be consulted first."""
+    result = _run_yt_dlp(
+        ["--no-playlist", "--skip-download", "--print", "id", f"ytsearch1:{ref.strip()}"]
+    )
+    if result.returncode != 0:
+        return None
+    lines = [line.strip() for line in (result.stdout or "").splitlines() if line.strip()]
+    return lines[0] if lines and _YOUTUBE_ID_PATTERN.match(lines[0]) else None
+
+
 def fetch_youtube(
     ref: str,
     cache_dir: Path,
@@ -310,6 +331,12 @@ def fetch_youtube(
 ) -> Path:
     """Fetch a reference audio file from YouTube using the host yt-dlp binary."""
     video_id = _youtube_video_id(ref)
+    download_ref = ref
+    if video_id is None and "://" not in ref and not ref.strip().startswith("ytsearch"):
+        resolved = _resolve_youtube_search(ref)
+        if resolved is not None:
+            video_id = resolved
+            download_ref = f"https://www.youtube.com/watch?v={resolved}"
     if video_id is not None:
         cached = _cache_path(cache_dir, video_id)
         if cached.exists() and cached.stat().st_size > 0:
@@ -319,7 +346,7 @@ def fetch_youtube(
     with tempfile.TemporaryDirectory(prefix="tuneforge-ytdlp-") as raw_tmp:
         tmp_dir = Path(raw_tmp)
         downloaded, _info = _download_youtube_audio(
-            ref, tmp_dir, cookies_from_browser=cookies_from_browser
+            download_ref, tmp_dir, cookies_from_browser=cookies_from_browser
         )
         key = video_id or downloaded.stem
         destination = _cache_path(cache_dir, key)

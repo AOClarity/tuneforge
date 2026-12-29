@@ -118,6 +118,30 @@ def test_youtube_arg_construction(
     assert "dQw4w9WgXcQ" in joined
 
 
+def test_youtube_search_term_becomes_ytsearch_pseudo_url(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool_stubs: dict[str, list[str]]
+) -> None:
+    work_dir = tmp_path / "work"
+    work_dir.mkdir()
+
+    def fake_run(args: list[str]) -> subprocess.CompletedProcess[str]:
+        tool_stubs["yt_dlp"].append(" ".join(args))
+        if "id" in args:  # the id-resolution call
+            return subprocess.CompletedProcess(args=args, returncode=0, stdout="xyz789abcde\n", stderr="")
+        produced = work_dir / "xyz789abcde.wav"
+        _write_fake_wav(produced)
+        return subprocess.CompletedProcess(
+            args=args, returncode=0, stdout=f"{produced}\n200.0\n", stderr=""
+        )
+
+    monkeypatch.setattr(source_fetch, "_run_yt_dlp", fake_run)
+
+    fetch_youtube("BTS Run Japanese Ver", tmp_path / "cache")
+
+    assert "ytsearch1:BTS Run Japanese Ver" in tool_stubs["yt_dlp"][0]
+    assert tool_stubs["yt_dlp"][-1].endswith("https://www.youtube.com/watch?v=xyz789abcde")
+
+
 def test_youtube_cache_hit_skips_download(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool_stubs: dict[str, list[str]]
 ) -> None:
@@ -355,7 +379,10 @@ def test_navidrome_missing_credentials_raises(tmp_path: Path) -> None:
 
 
 def test_cli_youtube_prints_path_and_duration(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool_stubs: dict[str, list[str]], capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tool_stubs: dict[str, list[str]],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     cache = tmp_path / "cache"
     work = tmp_path / "work"
@@ -375,3 +402,26 @@ def test_cli_youtube_prints_path_and_duration(
     out = capsys.readouterr().out
     assert str(cache / "dQw4w9WgXcQ.wav") in out
     assert "duration_seconds=180.0" in out
+
+
+def test_convert_to_wav_forces_wav_format_for_partial_suffix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The temp target ends in `.partial`, so ffmpeg needs an explicit `-f wav` muxer."""
+    seen: list[list[str]] = []
+
+    def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        seen.append(command)
+        _write_fake_wav(Path(command[-1]))
+        return subprocess.CompletedProcess(args=command, returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(source_fetch, "_require_tool", lambda name, configured=None: f"/usr/bin/{name}")
+    monkeypatch.setattr(source_fetch.subprocess, "run", fake_run)
+
+    source = tmp_path / "track.src"
+    source.write_bytes(b"not empty")
+    destination = tmp_path / ".track.wav.partial"
+
+    source_fetch._convert_to_wav(source, destination)
+
+    command = seen[-1]
+    assert command[command.index("-f") + 1] == "wav"
+    assert command[-1] == str(destination)
