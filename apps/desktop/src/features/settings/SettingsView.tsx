@@ -1641,6 +1641,28 @@ export function SettingsView() {
           >
             Save
           </button>
+          <button
+            className="button button--ghost button--small"
+            onClick={() => {
+              const base = (remoteApiBaseUrlDraft.trim() || getRemoteApiBaseUrl()).replace(/\/+$/, "");
+              setRemoteApiStatus({ tone: "default", message: `Testing ${base}/api/v1/health …` });
+              void fetch(`${base}/api/v1/health`)
+                .then(async (response) => {
+                  const text = await response.text();
+                  setRemoteApiStatus({
+                    tone: response.ok ? "success" : "error",
+                    message: `HTTP ${response.status}: ${text.slice(0, 160)}`,
+                  });
+                })
+                .catch((error: unknown) => {
+                  const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+                  setRemoteApiStatus({ tone: "error", message: `Fetch failed: ${detail}` });
+                });
+            }}
+            type="button"
+          >
+            Test connection
+          </button>
         </div>
         {remoteApiStatus ? (
           <p
