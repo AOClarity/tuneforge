@@ -8,7 +8,8 @@ const DEFAULT_API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.
 // embedded iOS stub bridge. This default is overridable via VITE_API_BASE_URL at
 // build time or the persisted "Backend" setting at runtime.
 const DEFAULT_IOS_REMOTE_API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ?? "http://100.94.194.68:8765";
+  // Port 8775: 8765 on the Mac is taken by an unrelated local server.
+  import.meta.env.VITE_API_BASE_URL ?? "http://100.94.194.68:8775";
 const IOS_REMOTE_API_BASE_URL_KEY = "tuneforge.remote-api-base-url";
 const EMBEDDED_MOBILE_API_BASE_URL = "mobile://embedded";
 let apiBaseUrl = DEFAULT_API_BASE_URL;
