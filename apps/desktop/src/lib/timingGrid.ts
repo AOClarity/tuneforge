@@ -26,6 +26,13 @@ export type AnalysisTimingGrid = {
   bars: AnalysisTimingBar[];
 };
 
+export type PracticedBar = {
+  index: number;
+  start_seconds: number;
+  end_seconds: number;
+  is_pickup: boolean;
+};
+
 export const DEFAULT_LOOP_ALIGNMENT_MODE: LoopAlignmentMode = "free";
 export const LOOP_ALIGNMENT_MODES: LoopAlignmentMode[] = ["free", "beat", "bar"];
 const TIMING_SNAP_EPSILON_SECONDS = 0.08;
@@ -119,6 +126,129 @@ export function snapLoopPointToTiming(
     return value;
   }
   return nearestTime(value, candidates) ?? value;
+}
+
+/**
+ * Derive bars from beat timestamps. Bars are segmented by `beat_in_bar === 1`
+ * downbeats, so irregular spacing (tempo drift) and pickup bars are preserved
+ * instead of assuming a constant period. Returns an empty list when there is
+ * no usable beat grid — never throws.
+ */
+export function barsFromBeats(
+  beats: readonly AnalysisTimingBeat[],
+  beatsPerBar: number,
+  durationSeconds: number | null = null,
+): PracticedBar[] {
+  const safeBeats = Array.isArray(beats)
+    ? beats.filter((beat) => Number.isFinite(beat?.seconds))
+    : [];
+  const normalizedBeatsPerBar =
+    Number.isFinite(beatsPerBar) && beatsPerBar >= 1 ? Math.trunc(beatsPerBar) : 4;
+  if (safeBeats.length < 2) {
+    return [];
+  }
+
+  const sortedBeats = [...safeBeats].sort((first, second) => first.seconds - second.seconds);
+  const derivesPickup = sortedBeats[0].beat_in_bar !== 1;
+  const downbeatIndexes: number[] = [];
+  sortedBeats.forEach((beat, index) => {
+    if (beat.beat_in_bar === 1) {
+      downbeatIndexes.push(index);
+    }
+  });
+
+  // No downbeat could be identified from the grid: synthesize bar boundaries
+  // from the beat timestamps in groups of `beats_per_bar`, starting at beat 0.
+  if (!downbeatIndexes.length) {
+    return synthesizeBarsFromBeatGroups(sortedBeats, normalizedBeatsPerBar, durationSeconds);
+  }
+
+  const bars: PracticedBar[] = [];
+  const firstDownbeatIndex = downbeatIndexes[0];
+  if (derivesPickup && firstDownbeatIndex > 0) {
+    const pickupStart = sortedBeats[0].seconds;
+    const pickupEnd = sortedBeats[firstDownbeatIndex].seconds;
+    if (pickupEnd > pickupStart) {
+      bars.push({
+        index: 0,
+        start_seconds: pickupStart,
+        end_seconds: pickupEnd,
+        is_pickup: true,
+      });
+    }
+  }
+
+  downbeatIndexes.forEach((beatIndex, position) => {
+    const start = sortedBeats[beatIndex].seconds;
+    const nextBeatIndex = downbeatIndexes[position + 1];
+    const end =
+      nextBeatIndex !== undefined
+        ? sortedBeats[nextBeatIndex].seconds
+        : Math.max(durationSeconds ?? start, start);
+    if (end <= start) {
+      return;
+    }
+    const barIndex = sortedBeats[beatIndex].bar_index;
+    bars.push({
+      index: Number.isFinite(barIndex) ? barIndex : position,
+      start_seconds: start,
+      end_seconds: end,
+      is_pickup: false,
+    });
+  });
+
+  return bars;
+}
+
+function synthesizeBarsFromBeatGroups(
+  beats: readonly AnalysisTimingBeat[],
+  beatsPerBar: number,
+  durationSeconds: number | null,
+): PracticedBar[] {
+  const bars: PracticedBar[] = [];
+  let barIndex = 0;
+  for (let start = 0; start < beats.length; start += beatsPerBar) {
+    const startSeconds = beats[start].seconds;
+    const nextStartBeat = beats[start + beatsPerBar];
+    const endSeconds =
+      nextStartBeat !== undefined
+        ? nextStartBeat.seconds
+        : Math.max(durationSeconds ?? startSeconds, startSeconds);
+    if (endSeconds <= startSeconds) {
+      continue;
+    }
+    bars.push({
+      index: barIndex,
+      start_seconds: startSeconds,
+      end_seconds: endSeconds,
+      is_pickup: false,
+    });
+    barIndex += 1;
+  }
+  return bars;
+}
+
+/**
+ * Index of the bar containing `timeSec`, or -1 when no bar contains it
+ * (before the first bar, or after the last bar when the grid is bounded).
+ */
+export function barIndexAt(bars: readonly PracticedBar[], timeSec: number): number {
+  if (!Array.isArray(bars) || bars.length === 0 || !Number.isFinite(timeSec)) {
+    return -1;
+  }
+  for (let index = 0; index < bars.length; index += 1) {
+    const bar = bars[index];
+    const isLast = index === bars.length - 1;
+    if (timeSec >= bar.start_seconds && (timeSec < bar.end_seconds || isLast)) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+/** True when the first bar is an anacrusis (pickup) bar. */
+export function isPickupBar(bar: { is_pickup?: boolean } | null | undefined): boolean {
+  return bar?.is_pickup === true;
 }
 
 export function countInIntervalsForTiming({
