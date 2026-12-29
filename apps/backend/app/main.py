@@ -73,6 +73,10 @@ _enable_debug_access_log = os.environ.get("TUNEFORGE_ACCESS_LOG") == "1"
 
 if _enable_debug_access_log:
     _access_logger = logging.getLogger("tuneforge.access")
+    _access_logger.setLevel(logging.INFO)
+    _access_logger.propagate = False
+    if not _access_logger.handlers:
+        _access_logger.addHandler(logging.StreamHandler())
 
     @app.middleware("http")
     async def log_requests(request: Request, call_next):
