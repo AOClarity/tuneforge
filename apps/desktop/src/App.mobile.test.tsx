@@ -215,6 +215,32 @@ describe("Desktop app mobile capability gates", () => {
     expect(screen.queryByText("Show file details")).not.toBeInTheDocument();
   });
 
+  it("enables analysis, chords, and stems when iOS is routed to a remote backend", async () => {
+    setIOSUserAgent();
+    // Remote-backend mode: no embedded mobile platform or capabilities, so the
+    // UI follows the desktop (un-gated) code paths.
+    mockGetRuntimePlatform.mockReturnValue(null);
+    mockGetMobileCapabilities.mockResolvedValue(null);
+    setProjectAnalysis("proj_123", null);
+    setEmptyChords();
+
+    renderApp(["/projects/proj_123"]);
+
+    expect(await screen.findByRole("heading", { name: "Demo Song" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Analyze Track" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Refresh Chords|Generate Chords/ })).toBeEnabled();
+    expect(
+      screen.queryByText(
+        "Advanced Beat Analysis is unavailable on this device. Choose Built-in Beat Analysis in Settings.",
+      ),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "Advanced Chords — Crema is unavailable on this device/build — choose Built-in Chords.",
+      ),
+    ).not.toBeInTheDocument();
+  });
+
   it.each(["pending", "failed"])("keeps the iOS library closed when capabilities are %s", async (state) => {
     setIOSUserAgent();
     if (state === "pending") mockGetMobileCapabilities.mockReturnValue(new Promise(() => {}));
