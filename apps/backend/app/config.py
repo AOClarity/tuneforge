@@ -45,6 +45,9 @@ class Settings:
     lyrics_cache_dir: Path
     default_chord_backend: str
     runtime_platform: str
+    navidrome_url: str
+    navidrome_user: str
+    navidrome_password: str
     additional_cors_origins: tuple[str, ...]
     max_workers: int
     backend_root: Path
@@ -96,6 +99,15 @@ def get_settings() -> Settings:
         lyrics_cache_dir=cache_root / "models" / "v1" / "whisper",
         default_chord_backend=os.environ.get("TUNEFORGE_DEFAULT_CHORD_BACKEND", "crema-advanced"),
         runtime_platform=os.environ.get("TUNEFORGE_RUNTIME_PLATFORM", "desktop").strip().lower(),
+        navidrome_url=(
+            os.environ.get("TUNEFORGE_NAVIDROME_URL") or os.environ.get("NAVIDROME_URL", "")
+        ).strip(),
+        navidrome_user=(
+            os.environ.get("TUNEFORGE_NAVIDROME_USER") or os.environ.get("NAVIDROME_USER", "")
+        ),
+        navidrome_password=(
+            os.environ.get("TUNEFORGE_NAVIDROME_PASSWORD") or os.environ.get("NAVIDROME_PASSWORD", "")
+        ),
         additional_cors_origins=_parse_additional_cors_origins(
             os.environ.get("TUNEFORGE_ADDITIONAL_CORS_ORIGINS", "")
         ),

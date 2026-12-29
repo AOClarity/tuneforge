@@ -168,6 +168,29 @@ class ProjectImportRequest(BaseModel):
         return self
 
 
+class SourceImportRequest(BaseModel):
+    ref: str
+    display_name: str | None = None
+    output_format: DurableAudioFormat = "wav"
+    beat_backend: AnalysisBeatBackend = "beat-this"
+    chord_backend: str | None = None
+    chord_backend_fallback_from: str | None = None
+    stem_model: str | None = None
+
+    @model_validator(mode="after")
+    def validate_source_import_request(self) -> SourceImportRequest:
+        if not self.ref.strip():
+            raise ValueError("A source reference is required.")
+        _validate_chord_backend_fields(self.chord_backend, self.chord_backend_fallback_from)
+        if self.stem_model is not None and self.stem_model not in SUPPORTED_STEM_MODELS:
+            raise ValueError("Unsupported stem model.")
+        return self
+
+
+class SourceServiceStatusResponse(BaseModel):
+    configured: bool
+
+
 class ProjectUpdateRequest(BaseModel):
     display_name: str | None = None
     source_key_override: str | None = None

@@ -312,6 +312,9 @@ their own root and ignore inherited production data/cache/sync overrides.
 | `TUNEFORGE_LYRICS_DEVICE` | `auto` | One of `auto`, `cpu`, `mps`, `cuda`. `auto` prefers compatible CUDA, then MPS, then CPU. |
 | `TUNEFORGE_DEFAULT_CHORD_BACKEND` | `crema-advanced` | Default chord backend for `backend: "default"` on desktop. Built-in fallback remains available when crema is unavailable, unsupported, or explicitly excluded. |
 | `TUNEFORGE_RUNTIME_PLATFORM` | `desktop` | Runtime platform marker. `android`, `ios`, or `mobile` disables desktop chord backends. |
+| `TUNEFORGE_NAVIDROME_URL` (alias `NAVIDROME_URL`) | unset | Navidrome/Subsonic base URL used by the add-from-source importer. |
+| `TUNEFORGE_NAVIDROME_USER` (alias `NAVIDROME_USER`) | unset | Navidrome/Subsonic username. Never logged. |
+| `TUNEFORGE_NAVIDROME_PASSWORD` (alias `NAVIDROME_PASSWORD`) | unset | Navidrome/Subsonic password. Never logged. |
 
 Default data directory:
 
