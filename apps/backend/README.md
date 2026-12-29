@@ -263,6 +263,20 @@ uv run --python 3.14 uvicorn app.main:app --reload --host 127.0.0.1 --port 8765
 
 The API is served at `http://127.0.0.1:8765/api/v1`. OpenAPI documentation is at `http://127.0.0.1:8765/docs`.
 
+### iOS remote backend over LAN/Tailscale
+
+The iOS build talks to this backend over the LAN/Tailscale instead of the embedded stub.
+On the Mac, bind all interfaces so the phone can reach the Tailscale address:
+
+```sh
+TUNEFORGE_HOST=0.0.0.0 TUNEFORGE_PORT=8765 \
+  uv run --python 3.14 uvicorn app.main:app --host 0.0.0.0 --port 8765
+```
+
+Point the iOS app's Backend setting (or the `VITE_API_BASE_URL` build default) at the
+Mac's Tailscale address, e.g. `http://<tailscale-ip>:8765`. The Tauri iOS webview origin
+`tauri://localhost` is already in the default CORS allowlist.
+
 ## Vocal refinement
 
 `Refine Vocals` uses the pinned Mega53 lead/backing heads with the associated source mix and its
@@ -283,7 +297,7 @@ their own root and ignore inherited production data/cache/sync overrides.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `TUNEFORGE_HOST` | `127.0.0.1` | Dev/test-only loopback override. Allowed values: `127.0.0.1` or `localhost`. |
+| `TUNEFORGE_HOST` | `127.0.0.1` | Dev/test-only bind override. Allowed values: `127.0.0.1`, `localhost`, or `0.0.0.0`. Use `0.0.0.0` only to let the iOS build reach the backend over LAN/Tailscale. |
 | `TUNEFORGE_PORT` | `8765` | Bind port. |
 | `TUNEFORGE_ADDITIONAL_CORS_ORIGINS` | unset | Comma-separated local HTTP origins to allow in addition to the desktop defaults. Only `http://127.0.0.1:<port>` and `http://localhost:<port>` are accepted. |
 | `TUNEFORGE_DATA_DIR` | OS-specific | Override for the data directory (database, projects, TuneForge-owned cache). It does not control upstream Demucs, Whisper, or beat-this caches. |

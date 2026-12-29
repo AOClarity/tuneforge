@@ -8,8 +8,8 @@ from urllib.parse import urlparse
 
 from app.storage_profile import default_data_root
 
-_ALLOWED_BACKEND_HOSTS = ("127.0.0.1", "localhost")
-_BACKEND_HOST_ERROR = "TUNEFORGE_HOST must be one of: 127.0.0.1, localhost."
+_ALLOWED_BACKEND_HOSTS = ("127.0.0.1", "localhost", "0.0.0.0")
+_BACKEND_HOST_ERROR = "TUNEFORGE_HOST must be one of: 127.0.0.1, localhost, 0.0.0.0."
 
 
 def _default_data_root() -> Path:

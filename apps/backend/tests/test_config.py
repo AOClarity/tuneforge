@@ -6,7 +6,7 @@ import pytest
 
 from app.config import _parse_additional_cors_origins, _parse_backend_host, get_settings
 
-_BACKEND_HOST_ERROR = r"TUNEFORGE_HOST must be one of: 127\.0\.0\.1, localhost\."
+_BACKEND_HOST_ERROR = r"TUNEFORGE_HOST must be one of: 127\.0\.0\.1, localhost, 0\.0\.0\.0\."
 
 
 @pytest.mark.parametrize(
@@ -15,6 +15,7 @@ _BACKEND_HOST_ERROR = r"TUNEFORGE_HOST must be one of: 127\.0\.0\.1, localhost\.
         ("127.0.0.1", "127.0.0.1"),
         ("localhost", "localhost"),
         (" localhost ", "localhost"),
+        ("0.0.0.0", "0.0.0.0"),
     ],
 )
 def test_backend_host_accepts_named_loopback_values(host: str, expected: str) -> None:
@@ -26,10 +27,10 @@ def test_backend_host_accepts_named_loopback_values(host: str, expected: str) ->
     [
         "",
         " ",
-        "0.0.0.0",
         "8.8.8.8",
         "10.0.0.1",
         "192.168.1.10",
+        "100.94.194.68",
         "example.com",
         "dev.local",
         "http://127.0.0.1",
@@ -57,7 +58,7 @@ def test_get_settings_uses_backend_host_parser(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_get_settings_rejects_invalid_backend_host(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TUNEFORGE_HOST", "0.0.0.0")
+    monkeypatch.setenv("TUNEFORGE_HOST", "8.8.8.8")
     get_settings.cache_clear()
     try:
         with pytest.raises(ValueError, match=_BACKEND_HOST_ERROR):
@@ -73,6 +74,24 @@ def test_additional_cors_origins_accepts_loopback_http_origins() -> None:
         "http://127.0.0.1:5173",
         "http://localhost:1420",
     )
+
+
+def test_default_cors_origins_cover_the_ios_webview_origin(client) -> None:
+    from app.main import DEFAULT_CORS_ORIGINS
+
+    # Tauri v2 serves the iOS/macOS webview over the tauri://localhost custom
+    # scheme, so media and API requests carry this Origin. It must stay allowed
+    # for the iOS build to reach the remote backend.
+    assert "tauri://localhost" in DEFAULT_CORS_ORIGINS
+    response = client.options(
+        "/api/v1/health",
+        headers={
+            "Origin": "tauri://localhost",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers.get("access-control-allow-origin") == "tauri://localhost"
 
 
 @pytest.mark.parametrize(
