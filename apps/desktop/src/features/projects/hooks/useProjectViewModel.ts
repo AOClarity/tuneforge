@@ -434,6 +434,10 @@ export function useProjectViewModel() {
   const [selectedTabSuggestionId, setSelectedTabSuggestionId] = useState<string | null>(null);
   const [lyricsFollowEnabled, setLyricsFollowEnabled] = useState(defaultLyricsFollowEnabled);
   const [chordsFollowEnabled, setChordsFollowEnabled] = useState(defaultChordsFollowEnabled);
+  // Synced practice view: project click (beat grid driven) and one unified
+  // follow toggle for the single stacked surface.
+  const [practiceClickEnabled, setPracticeClickEnabled] = useState(false);
+  const [practiceFollowEnabled, setPracticeFollowEnabled] = useState(true);
   const showSupportingCopy = informationDensity !== "minimal";
 
   const mobileCapabilitiesQuery = useQuery({
@@ -1665,6 +1669,14 @@ export function useProjectViewModel() {
 
   function handleSetChordsFollowEnabled(enabled: boolean) {
     setChordsFollowEnabled(enabled);
+  }
+
+  function handleSetPracticeClickEnabled(enabled: boolean) {
+    setPracticeClickEnabled(enabled);
+  }
+
+  function handleSetPracticeFollowEnabled(enabled: boolean) {
+    setPracticeFollowEnabled(enabled);
   }
 
   function handleOpenTabImport() {
@@ -3167,6 +3179,8 @@ export function useProjectViewModel() {
     },
     handleSetChordsFollowEnabled,
     handleSetLyricsFollowEnabled,
+    handleSetPracticeClickEnabled,
+    handleSetPracticeFollowEnabled,
     handleSetPrecountClickCount,
     handleSetPrecountEnabled,
     handleSetPrecountLoopEnabled,
@@ -3244,6 +3258,8 @@ export function useProjectViewModel() {
     mobileAdvancedAnalysisUnavailable,
     mobileGenerationMessage,
     lyricsFollowEnabled,
+    practiceClickEnabled,
+    practiceFollowEnabled,
     lyricsPracticeStatus,
     lyricsPracticeRefreshFailed,
     lyricsQuerySettled: lyricsQuery.isSuccess || lyricsQuery.isError,

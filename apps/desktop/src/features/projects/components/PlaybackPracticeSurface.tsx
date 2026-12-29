@@ -1,6 +1,10 @@
 import type { CSSProperties, KeyboardEvent } from "react";
 import { MusicalChordLabel } from "../../../components/MusicalLabel";
-import type { TabSuggestionGroupSchema, TabSuggestionSchema } from "../../../lib/api";
+import type {
+  ChordSegmentSchema,
+  TabSuggestionGroupSchema,
+  TabSuggestionSchema,
+} from "../../../lib/api";
 import type { LeadSheetChord, LeadSheetLyricsRow, LeadSheetRow } from "../projectViewUtils";
 import {
   formatJobErrorMessage,
@@ -8,16 +12,14 @@ import {
   hasTimedLyrics,
 } from "../projectViewUtils";
 import { useProjectViewModelContext } from "./useProjectViewModelContext";
+import { BarGrid } from "./BarGrid";
+import { useProjectClickScheduler } from "../hooks/useProjectClickScheduler";
 
 export function PlaybackPracticeSurface() {
-  const { playbackDisplayMode } = useProjectViewModelContext();
-
   return (
     <main className="panel playback-practice-surface">
       <PlaybackModeHeader />
-      {playbackDisplayMode === "lyrics" ? <LyricsPracticePanel /> : null}
-      {playbackDisplayMode === "chords" ? <ChordsPracticePanel /> : null}
-      {playbackDisplayMode === "combined" ? <CombinedLeadSheetPanel /> : null}
+      <SyncedPracticeBody />
     </main>
   );
 }
@@ -44,7 +46,6 @@ function usePracticeTargetSpacePlayback() {
 function PlaybackModeHeader() {
   const {
     acceptedTabSuggestionIds,
-    chordsFollowEnabled,
     displayedLyrics,
     handleAcceptTabSuggestionGroup,
     handleApplyTabSuggestions,
@@ -52,10 +53,8 @@ function PlaybackModeHeader() {
     handleCreateTabImportProposal,
     handleOpenTabImport,
     handleRejectTabSuggestionGroup,
-    handleSetChordsFollowEnabled,
-    handleSetLyricsFollowEnabled,
-    handleSetPlaybackDisplayMode,
-    handleTogglePlaybackDisplayLane,
+    handleSetPracticeClickEnabled,
+    handleSetPracticeFollowEnabled,
     hasChordTimeline,
     hasLyricsTranscript,
     hasTimedLyricsTranscript,
@@ -63,9 +62,9 @@ function PlaybackModeHeader() {
     isLyricsRunning,
     isMobileRuntime,
     isTabImportOpen,
-    lyricsFollowEnabled,
     lyricsMutation,
-    playbackDisplayMode,
+    practiceClickEnabled,
+    practiceFollowEnabled,
     projectEditLocked,
     projectSyncLockReason,
     selectedTabSuggestionId,
@@ -77,23 +76,6 @@ function PlaybackModeHeader() {
     tabImportDraft,
     tabImportMutation,
   } = useProjectViewModelContext();
-  const lyricsSelected = playbackDisplayMode !== "chords";
-  const chordsSelected = playbackDisplayMode !== "lyrics";
-  const followUsesTimedLyrics = playbackDisplayMode !== "chords";
-  const followAvailable = followUsesTimedLyrics
-    ? hasTimedLyricsTranscript
-    : hasChordTimeline;
-  const followEnabled = followAvailable && (
-    followUsesTimedLyrics ? lyricsFollowEnabled : chordsFollowEnabled
-  );
-  const followUnavailableDescription = followUsesTimedLyrics
-    ? "Follow requires timed lyrics."
-    : "Follow requires a chord timeline.";
-  const followLabel = playbackDisplayMode === "combined"
-    ? "Follow lyrics and chords"
-    : playbackDisplayMode === "lyrics"
-      ? "Follow lyrics"
-      : "Follow chords";
 
   return (
     <>
@@ -101,155 +83,67 @@ function PlaybackModeHeader() {
         <div className="playback-practice-surface__heading">
           <div>
             <p className="metric-label">Practice View</p>
-            <h2>
-              {playbackDisplayMode === "combined"
-                ? "Lyrics + chords"
-                : playbackDisplayMode === "lyrics"
-                  ? "Lyrics"
-                  : "Chords"}
-            </h2>
+            <h2>Lyrics + chords + bars</h2>
           </div>
-          {isMobileRuntime ? (
+        </div>
+
+        <div className="playback-practice-surface__controls">
+          <div className="button-row playback-practice-actions">
+            <button
+              aria-pressed={practiceClickEnabled}
+              className={`chip playback-follow-chip${practiceClickEnabled ? " chip--active" : ""}`}
+              onClick={() => handleSetPracticeClickEnabled(!practiceClickEnabled)}
+              title="Play a click on every beat while the project plays."
+              type="button"
+            >
+              Click
+            </button>
             <button
               aria-describedby={
-                !followAvailable ? "playback-follow-unavailable-description" : undefined
+                !(hasChordTimeline || hasTimedLyricsTranscript)
+                  ? "playback-follow-unavailable-description"
+                  : undefined
               }
-              aria-label={followLabel}
-              aria-pressed={followEnabled}
-              className={`chip playback-follow-chip${followEnabled ? " chip--active" : ""}`}
-              disabled={!followAvailable}
-              onClick={() => {
-                if (followUsesTimedLyrics) {
-                  handleSetLyricsFollowEnabled(!lyricsFollowEnabled);
-                } else {
-                  handleSetChordsFollowEnabled(!chordsFollowEnabled);
-                }
-              }}
-              title={!followAvailable ? followUnavailableDescription : followLabel}
+              aria-pressed={practiceFollowEnabled}
+              className={`chip playback-follow-chip${practiceFollowEnabled ? " chip--active" : ""}`}
+              disabled={!(hasChordTimeline || hasTimedLyricsTranscript)}
+              onClick={() => handleSetPracticeFollowEnabled(!practiceFollowEnabled)}
+              title={
+                !(hasChordTimeline || hasTimedLyricsTranscript)
+                  ? "Follow requires a chord timeline or timed lyrics."
+                  : "Follow keeps the active bar, chord and lyric in view."
+              }
               type="button"
             >
               Follow
             </button>
-          ) : null}
-          {isMobileRuntime && !followAvailable ? (
-            <span
-              className="artifact-meta playback-follow-explanation"
-              id="playback-follow-unavailable-description"
-            >
-              {followUnavailableDescription}
-            </span>
-          ) : null}
-        </div>
-
-        <div className="playback-practice-surface__controls">
-          <div className="playback-mode-toggle" role="group" aria-label="Playback display mode">
-            {isMobileRuntime ? (
-              (["lyrics", "chords", "combined"] as const).map((mode) => {
-                const selected = playbackDisplayMode === mode;
-                return (
-                  <button
-                    aria-pressed={selected}
-                    className={
-                      selected
-                        ? "playback-mode-toggle__button playback-mode-toggle__button--active"
-                        : "playback-mode-toggle__button"
-                    }
-                    key={mode}
-                    onClick={() => handleSetPlaybackDisplayMode(mode)}
-                    type="button"
-                  >
-                    {mode === "combined" ? "Both" : mode === "lyrics" ? "Lyrics" : "Chords"}
-                  </button>
-                );
-              })
-            ) : (
-              <>
-                <button
-                  aria-pressed={lyricsSelected}
-                  className={
-                    lyricsSelected
-                      ? "playback-mode-toggle__button playback-mode-toggle__button--active"
-                      : "playback-mode-toggle__button"
-                  }
-                  onClick={() => handleTogglePlaybackDisplayLane("lyrics")}
-                  type="button"
-                >
-                  Lyrics
-                </button>
-                <button
-                  aria-pressed={chordsSelected}
-                  className={
-                    chordsSelected
-                      ? "playback-mode-toggle__button playback-mode-toggle__button--active"
-                      : "playback-mode-toggle__button"
-                  }
-                  onClick={() => handleTogglePlaybackDisplayLane("chords")}
-                  type="button"
-                >
-                  Chords
-                </button>
-              </>
-            )}
-          </div>
-
-          {!isMobileRuntime ? (
-            <div className="button-row playback-practice-actions">
-              {lyricsSelected && hasLyricsTranscript && !isEditingLyrics ? (
-                <button
-                  className="button button--ghost button--small"
-                  type="button"
-                  onClick={() => {
-                    if (projectEditLocked) {
-                      return;
-                    }
-                    setLyricsDraft(displayedLyrics.map((segment) => segment.text));
-                    setIsEditingLyrics(true);
-                  }}
-                  disabled={projectEditLocked || lyricsMutation.isPending || isLyricsRunning}
-                  title={projectSyncLockReason ?? undefined}
-                >
-                  Edit Lyrics
-                </button>
-              ) : null}
+            {!isMobileRuntime && hasLyricsTranscript && !isEditingLyrics ? (
               <button
                 className="button button--ghost button--small"
                 type="button"
-                onClick={handleOpenTabImport}
-                disabled={projectEditLocked}
+                onClick={() => {
+                  if (projectEditLocked) {
+                    return;
+                  }
+                  setLyricsDraft(displayedLyrics.map((segment) => segment.text));
+                  setIsEditingLyrics(true);
+                }}
+                disabled={projectEditLocked || lyricsMutation.isPending || isLyricsRunning}
                 title={projectSyncLockReason ?? undefined}
               >
-                Import Tab
+                Edit Lyrics
               </button>
-              {lyricsSelected ? (
-                <button
-                  aria-pressed={hasTimedLyricsTranscript && lyricsFollowEnabled}
-                  className={`chip playback-follow-chip${
-                    hasTimedLyricsTranscript && lyricsFollowEnabled ? " chip--active" : ""
-                  }`}
-                  disabled={!hasTimedLyricsTranscript}
-                  onClick={() => handleSetLyricsFollowEnabled(!lyricsFollowEnabled)}
-                  title={
-                    hasTimedLyricsTranscript
-                      ? undefined
-                      : "Lyrics Follow requires timed lyrics."
-                  }
-                  type="button"
-                >
-                  Lyrics Follow
-                </button>
-              ) : null}
-              {playbackDisplayMode === "chords" ? (
-                <button
-                  aria-pressed={chordsFollowEnabled}
-                  className={`chip playback-follow-chip${chordsFollowEnabled ? " chip--active" : ""}`}
-                  onClick={() => handleSetChordsFollowEnabled(!chordsFollowEnabled)}
-                  type="button"
-                >
-                  Chords Follow
-                </button>
-              ) : null}
-            </div>
-          ) : null}
+            ) : null}
+            <button
+              className="button button--ghost button--small"
+              type="button"
+              onClick={handleOpenTabImport}
+              disabled={projectEditLocked}
+              title={projectSyncLockReason ?? undefined}
+            >
+              Import Tab
+            </button>
+          </div>
         </div>
       </div>
       {isTabImportOpen ? (
@@ -271,6 +165,319 @@ function PlaybackModeHeader() {
         />
       ) : null}
     </>
+  );
+}
+
+/**
+ * The single stacked synced practice surface: now-playing strip on top, then
+ * the chord lane, the bar grid, and the lyrics lead sheet beneath. All three
+ * layers share one time axis and one unified active selector (from N8a), so a
+ * seek re-evaluates bar / chord / word together with no per-lane lag.
+ */
+function SyncedPracticeBody() {
+  const {
+    activePractice,
+    activeEnharmonicKeyContext,
+    analysisTimingGrid,
+    chordContextCopy,
+    chordJob,
+    chordSegmentRefs,
+    chordsPracticeStatus,
+    chordsPracticeRefreshFailed,
+    chordTimelineRef,
+    combinedLeadSheetRef,
+    combinedLeadSheetRowRefs,
+    combinedLeadSheetRows,
+    currentChord,
+    displayedChords,
+    displayedLyrics,
+    enharmonicDisplayMode,
+    handleSeekTo,
+    hasChordTimeline,
+    isEditingLyrics,
+    isMobileRuntime,
+    lyricsJob,
+    lyricsPracticeStatus,
+    lyricsPracticeRefreshFailed,
+    lyricsSaveMutation,
+    playbackDurationSeconds,
+    playbackTimeSeconds,
+    practiceClickEnabled,
+    practicedBars,
+    practiceModeFallbackMessage,
+    showSupportingCopy,
+  } = useProjectViewModelContext();
+
+  // Wire the project click to the N8a scheduler. The hook reads the live
+  // playback snapshot and cancels queued clicks on seek / loop wrap / stop.
+  useProjectClickScheduler({
+    enabled: practiceClickEnabled,
+  });
+
+  if (isEditingLyrics) {
+    return <LyricsEditor />;
+  }
+
+  const lyricsErrorMessage = formatJobErrorMessage(lyricsJob?.error_message, lyricsJob);
+  const chordErrorMessage = formatJobErrorMessage(chordJob?.error_message, chordJob);
+  const activeBar = practicedBars[activePractice.barIndex] ?? null;
+  const activeWord = activeWordText(displayedLyrics, activePractice.lyricIndex, activePractice.wordIndex);
+
+  return (
+    <div className="playback-practice-body playback-practice-body--synced">
+      <NowPlayingStrip
+        activeBarNumber={activeBar ? activeBar.index + 1 : null}
+        activeWord={activeWord}
+        currentChord={currentChord}
+        hasChordTimeline={hasChordTimeline}
+      />
+
+      <ChordLane
+        activeChordIndex={activePractice.chordIndex}
+        activeEnharmonicKeyContext={activeEnharmonicKeyContext}
+        chordContextCopy={chordContextCopy}
+        chordErrorMessage={chordErrorMessage}
+        chordSegmentRefs={chordSegmentRefs}
+        chordTimelineRef={chordTimelineRef}
+        chordsPracticeStatus={chordsPracticeStatus}
+        displayedChords={displayedChords}
+        enharmonicDisplayMode={enharmonicDisplayMode}
+        handleSeekTo={handleSeekTo}
+        hasChordTimeline={hasChordTimeline}
+        isMobileRuntime={isMobileRuntime}
+        showSupportingCopy={showSupportingCopy}
+      />
+
+      <BarGrid
+        bars={practicedBars}
+        timingGrid={analysisTimingGrid}
+        playbackTimeSeconds={playbackTimeSeconds}
+        durationSeconds={playbackDurationSeconds}
+        activeBarIndex={activePractice.barIndex}
+        onSeekTo={handleSeekTo}
+      />
+
+      <LyricsLayer
+        combinedLeadSheetRef={combinedLeadSheetRef}
+        combinedLeadSheetRowRefs={combinedLeadSheetRowRefs}
+        combinedLeadSheetRows={combinedLeadSheetRows}
+        lyricsPracticeStatus={lyricsPracticeStatus}
+      />
+
+      {chordsPracticeStatus === "available" && lyricsPracticeStatus !== "available" ? (
+        <PracticeContextMessage
+          copy={partialPracticeStateCopy("lyrics", lyricsPracticeStatus, "chords", isMobileRuntime)}
+        />
+      ) : null}
+      {lyricsPracticeStatus === "available" && chordsPracticeStatus !== "available" ? (
+        <PracticeContextMessage
+          copy={partialPracticeStateCopy("chords", chordsPracticeStatus, "lyrics", isMobileRuntime)}
+        />
+      ) : null}
+      {practiceModeFallbackMessage ? (
+        <PracticeContextMessage copy={practiceModeFallbackMessage} />
+      ) : null}
+      {chordsPracticeRefreshFailed ? (
+        <PracticeContextMessage copy="Chords couldn’t be refreshed; showing available chords." />
+      ) : null}
+      {lyricsPracticeRefreshFailed ? (
+        <PracticeContextMessage copy="Lyrics couldn’t be refreshed; showing available lyrics." />
+      ) : null}
+      {lyricsSaveMutation.error ? (
+        <p className="inline-error">
+          {lyricsSaveMutation.error instanceof Error
+            ? lyricsSaveMutation.error.message
+            : "Lyrics could not be saved."}
+        </p>
+      ) : null}
+      {lyricsErrorMessage ? <p className="inline-error">{lyricsErrorMessage}</p> : null}
+      {chordErrorMessage ? <p className="inline-error">{chordErrorMessage}</p> : null}
+    </div>
+  );
+}
+
+function NowPlayingStrip({
+  activeBarNumber,
+  activeWord,
+  currentChord,
+  hasChordTimeline,
+}: {
+  activeBarNumber: number | null;
+  activeWord: string | null;
+  currentChord: ChordSegmentSchema | null;
+  hasChordTimeline: boolean;
+}) {
+  const { activeEnharmonicKeyContext, enharmonicDisplayMode } = useProjectViewModelContext();
+  return (
+    <div className="now-playing-strip" role="group" aria-label="Now playing">
+      <span className="now-playing-strip__item">
+        <span className="metric-label">Bar</span>
+        <strong>{activeBarNumber === null ? "-" : activeBarNumber}</strong>
+      </span>
+      <span className="now-playing-strip__item">
+        <span className="metric-label">Chord</span>
+        <strong>
+          {hasChordTimeline && currentChord ? (
+            <MusicalChordLabel
+              activeKey={activeEnharmonicKeyContext}
+              fallbackLabel={currentChord.label ?? "-"}
+              mode={enharmonicDisplayMode}
+              bassPitchClass={currentChord.bass_pitch_class}
+              pitchClass={currentChord.pitch_class}
+              quality={currentChord.quality}
+              variant="chord-chip"
+            />
+          ) : (
+            "-"
+          )}
+        </strong>
+      </span>
+      <span className="now-playing-strip__item now-playing-strip__item--word">
+        <span className="metric-label">Word</span>
+        <strong>{activeWord ?? "—"}</strong>
+      </span>
+    </div>
+  );
+}
+
+function ChordLane({
+  activeChordIndex,
+  activeEnharmonicKeyContext,
+  chordContextCopy,
+  chordErrorMessage,
+  chordSegmentRefs,
+  chordTimelineRef,
+  chordsPracticeStatus,
+  displayedChords,
+  enharmonicDisplayMode,
+  handleSeekTo,
+  hasChordTimeline,
+  isMobileRuntime,
+  showSupportingCopy,
+}: {
+  activeChordIndex: number;
+  activeEnharmonicKeyContext: ReturnType<typeof useProjectViewModelContext>["activeEnharmonicKeyContext"];
+  chordContextCopy: string;
+  chordErrorMessage: string | null;
+  chordSegmentRefs: ReturnType<typeof useProjectViewModelContext>["chordSegmentRefs"];
+  chordTimelineRef: ReturnType<typeof useProjectViewModelContext>["chordTimelineRef"];
+  chordsPracticeStatus: ReturnType<typeof useProjectViewModelContext>["chordsPracticeStatus"];
+  displayedChords: ReturnType<typeof useProjectViewModelContext>["displayedChords"];
+  enharmonicDisplayMode: ReturnType<typeof useProjectViewModelContext>["enharmonicDisplayMode"];
+  handleSeekTo: ReturnType<typeof useProjectViewModelContext>["handleSeekTo"];
+  hasChordTimeline: boolean;
+  isMobileRuntime: boolean;
+  showSupportingCopy: boolean;
+}) {
+  const handlePracticeTargetSpacePlayback = usePracticeTargetSpacePlayback();
+
+  if (chordsPracticeStatus !== "available") {
+    return (
+      <div className="playback-lane playback-lane--chords">
+        <EmptyPracticeState
+          copy={practiceLaneStateCopy("chords", chordsPracticeStatus, isMobileRuntime)}
+          announce
+        />
+        {chordErrorMessage ? <p className="inline-error">{chordErrorMessage}</p> : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className="playback-lane playback-lane--chords">
+      {hasChordTimeline ? (
+        <div
+          className="chord-timeline chord-timeline--practice"
+          role="group"
+          aria-label="Chord timeline"
+          ref={chordTimelineRef}
+        >
+          <div aria-hidden="true" className="chord-timeline__edge" />
+          {displayedChords.map((segment, index) => {
+            const durationWeight = Math.max(0.9, segment.end_seconds - segment.start_seconds);
+            const isActive = index === activeChordIndex;
+            return (
+              <button
+                key={`${segment.start_seconds}-${segment.label}-${index}`}
+                className={`chord-segment${isActive ? " chord-segment--active" : ""}`}
+                type="button"
+                style={{ flexGrow: durationWeight }}
+                aria-pressed={isActive}
+                ref={(element) => {
+                  chordSegmentRefs.current[
+                    `${segment.start_seconds}-${segment.label}-${index}`
+                  ] = element;
+                }}
+                onClick={() => handleSeekTo(segment.start_seconds)}
+                onKeyDown={(event) =>
+                  handlePracticeTargetSpacePlayback(event, segment.start_seconds)
+                }
+              >
+                <span>
+                  <MusicalChordLabel
+                    activeKey={activeEnharmonicKeyContext}
+                    fallbackLabel={segment.label}
+                    mode={enharmonicDisplayMode}
+                    bassPitchClass={segment.bass_pitch_class}
+                    pitchClass={segment.pitch_class}
+                    quality={segment.quality}
+                    variant="chord-chip"
+                  />
+                </span>
+                <small>{formatPlaybackClock(segment.start_seconds)}</small>
+              </button>
+            );
+          })}
+          <div aria-hidden="true" className="chord-timeline__edge" />
+        </div>
+      ) : (
+        <EmptyPracticeState copy="Generate a chord pass to jump around arrangement while you practice." />
+      )}
+      {showSupportingCopy ? (
+        <div className="chord-context">
+          <span className="artifact-meta">{chordContextCopy}</span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function LyricsLayer({
+  combinedLeadSheetRef,
+  combinedLeadSheetRowRefs,
+  combinedLeadSheetRows,
+  lyricsPracticeStatus,
+}: {
+  combinedLeadSheetRef: ReturnType<typeof useProjectViewModelContext>["combinedLeadSheetRef"];
+  combinedLeadSheetRowRefs: ReturnType<typeof useProjectViewModelContext>["combinedLeadSheetRowRefs"];
+  combinedLeadSheetRows: ReturnType<typeof useProjectViewModelContext>["combinedLeadSheetRows"];
+  lyricsPracticeStatus: ReturnType<typeof useProjectViewModelContext>["lyricsPracticeStatus"];
+}) {
+  return (
+    <div className="playback-lane playback-lane--lyrics">
+      {lyricsPracticeStatus === "available" ? (
+        <div
+          className="lead-sheet"
+          role="group"
+          aria-label="Lyrics and chords lead sheet"
+          ref={combinedLeadSheetRef}
+        >
+          <div aria-hidden="true" className="lead-sheet__edge" />
+          {combinedLeadSheetRows.map((row) => (
+            <LeadSheetRowView
+              key={row.id}
+              row={row}
+              setRowRef={(element) => {
+                combinedLeadSheetRowRefs.current[row.id] = element;
+              }}
+            />
+          ))}
+          <div aria-hidden="true" className="lead-sheet__edge" />
+        </div>
+      ) : (
+        <EmptyPracticeState copy={practiceLaneStateCopy("lyrics", lyricsPracticeStatus, false)} />
+      )}
+    </div>
   );
 }
 
@@ -544,99 +751,6 @@ function mutationErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : "The request failed.";
 }
 
-function LyricsPracticePanel() {
-  const {
-    activeLyricsIndex,
-    activeLyricsWordIndex,
-    displayedLyrics,
-    hasLyricsTranscript,
-    hasTimedLyricsTranscript,
-    isEditingLyrics,
-    isMobileRuntime,
-    lyricsPracticeStatus,
-    lyricsPracticeRefreshFailed,
-    lyricsJob,
-    lyricsSaveMutation,
-    lyricsSegmentRefs,
-    lyricsTheaterRef,
-    practiceModeFallbackMessage,
-    showSupportingCopy,
-  } = useProjectViewModelContext();
-
-  if (isEditingLyrics) {
-    return <LyricsEditor />;
-  }
-
-  const lyricsErrorMessage = formatJobErrorMessage(lyricsJob?.error_message, lyricsJob);
-
-  return (
-    <div className="playback-practice-body">
-      {lyricsPracticeStatus === "available" ? (
-        <div
-          className="lead-sheet lead-sheet--lyrics-only"
-          role="group"
-          aria-label="Lyrics transcript"
-          ref={lyricsTheaterRef}
-        >
-          <div aria-hidden="true" className="lead-sheet__edge" />
-          {displayedLyrics.map((segment, index) => {
-            const segmentKey = `${segment.start_seconds}-${segment.end_seconds}-${index}`;
-            const row: LeadSheetLyricsRow = {
-              activeWordIndex: index === activeLyricsIndex ? activeLyricsWordIndex : -1,
-              chords: [],
-              id: `lyrics-only-${segmentKey}`,
-              isActive: index === activeLyricsIndex,
-              lyricIndex: index,
-              segment,
-              type: "lyrics",
-            };
-            return (
-              <LeadSheetLyricsRowView
-                key={segmentKey}
-                row={row}
-                setRowRef={(element) => {
-                  lyricsSegmentRefs.current[segmentKey] = element;
-                }}
-              />
-            );
-          })}
-          <div aria-hidden="true" className="lead-sheet__edge" />
-        </div>
-      ) : (
-        <EmptyPracticeState
-          copy={practiceLaneStateCopy("lyrics", lyricsPracticeStatus, isMobileRuntime)}
-          announce
-        />
-      )}
-
-      {hasLyricsTranscript && !hasTimedLyricsTranscript ? (
-        <div className="chord-context">
-          <span className="artifact-meta">This transcript has no timing data, so follow mode stays static.</span>
-        </div>
-      ) : null}
-      {hasTimedLyricsTranscript && showSupportingCopy ? (
-        <div className="chord-context">
-          <span className="artifact-meta">Follow keeps the active lyric in view while playback moves.</span>
-        </div>
-      ) : null}
-      {practiceModeFallbackMessage ? (
-        <PracticeContextMessage copy={practiceModeFallbackMessage} />
-      ) : null}
-      {lyricsPracticeRefreshFailed ? (
-        <PracticeContextMessage copy="Lyrics couldn’t be refreshed; showing available lyrics." />
-      ) : null}
-      {lyricsSaveMutation.error ? (
-        <p className="inline-error">
-          {lyricsSaveMutation.error instanceof Error
-            ? lyricsSaveMutation.error.message
-            : "Lyrics could not be saved."}
-        </p>
-      ) : null}
-      {lyricsErrorMessage ? <p className="inline-error">{lyricsErrorMessage}</p> : null}
-    </div>
-  );
-}
-
 function LyricsEditor() {
   const {
     displayedLyrics,
@@ -695,257 +809,6 @@ function LyricsEditor() {
           Cancel
         </button>
       </div>
-    </div>
-  );
-}
-
-function ChordsPracticePanel() {
-  const {
-    activeChordIndex,
-    activeEnharmonicKeyContext,
-    chordContextCopy,
-    chordJob,
-    chordSegmentRefs,
-    chordTimelineRef,
-    currentChord,
-    displayedChords,
-    enharmonicDisplayMode,
-    handleSeekTo,
-    hasChordTimeline,
-    nextChord,
-    practiceModeFallbackMessage,
-    chordsPracticeStatus,
-    chordsPracticeRefreshFailed,
-    isMobileRuntime,
-    showSupportingCopy,
-  } = useProjectViewModelContext();
-  const handlePracticeTargetSpacePlayback = usePracticeTargetSpacePlayback();
-  const chordErrorMessage = formatJobErrorMessage(chordJob?.error_message, chordJob);
-
-  if (chordsPracticeStatus !== "available") {
-    return (
-      <div className="playback-practice-body playback-practice-body--chords">
-        <EmptyPracticeState
-          copy={practiceLaneStateCopy("chords", chordsPracticeStatus, isMobileRuntime)}
-          announce
-        />
-        {chordErrorMessage ? <p className="inline-error">{chordErrorMessage}</p> : null}
-      </div>
-    );
-  }
-
-  return (
-    <div className="playback-practice-body playback-practice-body--chords">
-      <div className="chord-preview-grid chord-preview-grid--hero">
-        <div className="chord-card" role="group" aria-label="Current chord card">
-          <span className="metric-label">Current</span>
-          <strong>
-            {currentChord ? (
-              <MusicalChordLabel
-                activeKey={activeEnharmonicKeyContext}
-                fallbackLabel={currentChord.label ?? "-"}
-                mode={enharmonicDisplayMode}
-                bassPitchClass={currentChord.bass_pitch_class}
-                pitchClass={currentChord.pitch_class}
-                quality={currentChord.quality}
-                variant="chord-card"
-              />
-            ) : (
-              "-"
-            )}
-          </strong>
-        </div>
-        <div className="chord-card" role="group" aria-label="Next chord card">
-          <span className="metric-label">Next</span>
-          <strong>
-            {nextChord ? (
-              <MusicalChordLabel
-                activeKey={activeEnharmonicKeyContext}
-                fallbackLabel={nextChord.label ?? "-"}
-                mode={enharmonicDisplayMode}
-                bassPitchClass={nextChord.bass_pitch_class}
-                pitchClass={nextChord.pitch_class}
-                quality={nextChord.quality}
-                variant="chord-card"
-              />
-            ) : (
-              "-"
-            )}
-          </strong>
-        </div>
-      </div>
-
-      {showSupportingCopy ? (
-        <div className="chord-context">
-          <span className="artifact-meta">{chordContextCopy}</span>
-        </div>
-      ) : null}
-
-      {hasChordTimeline ? (
-        <div
-          className="chord-timeline chord-timeline--practice"
-          role="group"
-          aria-label="Chord timeline"
-          ref={chordTimelineRef}
-        >
-          <div aria-hidden="true" className="chord-timeline__edge" />
-          {displayedChords.map((segment, index) => {
-            const durationWeight = Math.max(0.9, segment.end_seconds - segment.start_seconds);
-            const isActive = index === activeChordIndex;
-            return (
-              <button
-                key={`${segment.start_seconds}-${segment.label}-${index}`}
-                className={`chord-segment${isActive ? " chord-segment--active" : ""}`}
-                type="button"
-                style={{ flexGrow: durationWeight }}
-                aria-pressed={isActive}
-                ref={(element) => {
-                  chordSegmentRefs.current[
-                    `${segment.start_seconds}-${segment.label}-${index}`
-                  ] = element;
-                }}
-                onClick={() => handleSeekTo(segment.start_seconds)}
-                onKeyDown={(event) =>
-                  handlePracticeTargetSpacePlayback(event, segment.start_seconds)
-                }
-              >
-                <span>
-                  <MusicalChordLabel
-                    activeKey={activeEnharmonicKeyContext}
-                    fallbackLabel={segment.label}
-                    mode={enharmonicDisplayMode}
-                    bassPitchClass={segment.bass_pitch_class}
-                    pitchClass={segment.pitch_class}
-                    quality={segment.quality}
-                    variant="chord-chip"
-                  />
-                </span>
-                <small>{formatPlaybackClock(segment.start_seconds)}</small>
-              </button>
-            );
-          })}
-          <div aria-hidden="true" className="chord-timeline__edge" />
-        </div>
-      ) : (
-        <EmptyPracticeState copy="Generate a chord pass to jump around arrangement while you practice." />
-      )}
-      {hasChordTimeline && showSupportingCopy ? (
-        <div className="chord-context">
-          <span className="artifact-meta">Follow keeps the active chord in view while playback moves.</span>
-        </div>
-      ) : null}
-      {practiceModeFallbackMessage ? (
-        <PracticeContextMessage copy={practiceModeFallbackMessage} />
-      ) : null}
-      {chordsPracticeRefreshFailed ? (
-        <PracticeContextMessage copy="Chords couldn’t be refreshed; showing available chords." />
-      ) : null}
-      {chordErrorMessage ? <p className="inline-error">{chordErrorMessage}</p> : null}
-    </div>
-  );
-}
-
-function CombinedLeadSheetPanel() {
-  const {
-    combinedLeadSheetRef,
-    combinedLeadSheetRowRefs,
-    combinedLeadSheetRows,
-    chordsPracticeStatus,
-    chordsPracticeRefreshFailed,
-    displayedChords,
-    displayedLyrics,
-    isEditingLyrics,
-    isMobileRuntime,
-    lyricsJob,
-    lyricsPracticeStatus,
-    lyricsPracticeRefreshFailed,
-    lyricsSaveMutation,
-    practiceModeFallbackMessage,
-    showSupportingCopy,
-  } = useProjectViewModelContext();
-
-  if (isEditingLyrics) {
-    return <LyricsPracticePanel />;
-  }
-
-  const lyricsErrorMessage = formatJobErrorMessage(lyricsJob?.error_message, lyricsJob);
-
-  return (
-    <div className="playback-practice-body">
-      {lyricsPracticeStatus === "available" || chordsPracticeStatus === "available" ? (
-        <div
-          className="lead-sheet"
-          role="group"
-          aria-label="Lyrics and chords lead sheet"
-          ref={combinedLeadSheetRef}
-        >
-          <div aria-hidden="true" className="lead-sheet__edge" />
-          {combinedLeadSheetRows.map((row) => (
-            <LeadSheetRowView
-              key={row.id}
-              row={row}
-              setRowRef={(element) => {
-                combinedLeadSheetRowRefs.current[row.id] = element;
-              }}
-            />
-          ))}
-          <div aria-hidden="true" className="lead-sheet__edge" />
-        </div>
-      ) : (
-        <EmptyPracticeState
-          copy={combinedPracticeStateCopy(
-            lyricsPracticeStatus,
-            chordsPracticeStatus,
-            isMobileRuntime,
-          )}
-          announce
-        />
-      )}
-
-      {chordsPracticeStatus === "available" && lyricsPracticeStatus !== "available" ? (
-        <PracticeContextMessage
-          copy={partialPracticeStateCopy(
-            "lyrics",
-            lyricsPracticeStatus,
-            "chords",
-            isMobileRuntime,
-          )}
-        />
-      ) : null}
-      {lyricsPracticeStatus === "available" && chordsPracticeStatus !== "available" ? (
-        <PracticeContextMessage
-          copy={partialPracticeStateCopy(
-            "chords",
-            chordsPracticeStatus,
-            "lyrics",
-            isMobileRuntime,
-          )}
-        />
-      ) : null}
-      {practiceModeFallbackMessage ? (
-        <PracticeContextMessage copy={practiceModeFallbackMessage} />
-      ) : null}
-      {lyricsPracticeRefreshFailed ? (
-        <PracticeContextMessage copy="Lyrics couldn’t be refreshed; showing available lyrics." />
-      ) : null}
-      {chordsPracticeRefreshFailed ? (
-        <PracticeContextMessage copy="Chords couldn’t be refreshed; showing available chords." />
-      ) : null}
-      {displayedLyrics.length > 0 && displayedChords.length > 0 && showSupportingCopy ? (
-        <div className="chord-context">
-          <span className="artifact-meta">
-            Chords anchor to lyric word timestamps when available, then fall back to segment timing.
-          </span>
-        </div>
-      ) : null}
-      {lyricsSaveMutation.error ? (
-        <p className="inline-error">
-          {lyricsSaveMutation.error instanceof Error
-            ? lyricsSaveMutation.error.message
-            : "Lyrics could not be saved."}
-        </p>
-      ) : null}
-      {lyricsErrorMessage ? <p className="inline-error">{lyricsErrorMessage}</p> : null}
     </div>
   );
 }
@@ -1145,30 +1008,17 @@ function partialPracticeStateCopy(
     : `No ${lane} are available; showing ${visibleLane}.`;
 }
 
-function combinedPracticeStateCopy(
-  lyricsStatus: ReturnType<typeof useProjectViewModelContext>["lyricsPracticeStatus"],
-  chordsStatus: ReturnType<typeof useProjectViewModelContext>["chordsPracticeStatus"],
-  isMobileRuntime: boolean,
-) {
-  if (lyricsStatus === "loading" || chordsStatus === "loading") {
-    return "Loading practice data…";
+function activeWordText(
+  lyrics: ReturnType<typeof useProjectViewModelContext>["displayedLyrics"],
+  lyricIndex: number,
+  wordIndex: number,
+): string | null {
+  if (lyricIndex < 0 || lyricIndex >= lyrics.length) {
+    return null;
   }
-  if (lyricsStatus === "empty" && chordsStatus === "empty") {
-    return isMobileRuntime
-      ? "No lyrics or chords on this device. Sync them from desktop, or use available Project tools."
-      : "No lyrics or chords are available for this project. Use Project tools to generate them.";
+  const words = lyrics[lyricIndex]?.words;
+  if (!words?.length || wordIndex < 0 || wordIndex >= words.length) {
+    return null;
   }
-  if (lyricsStatus === "error" && chordsStatus === "error") {
-    return isMobileRuntime
-      ? "Lyrics and chords couldn’t be loaded on this device."
-      : "Lyrics and chords couldn’t be loaded.";
-  }
-  if (lyricsStatus === "error") {
-    return isMobileRuntime
-      ? "Lyrics couldn’t be loaded. No chords are available on this device."
-      : "Lyrics couldn’t be loaded. No chords are available.";
-  }
-  return isMobileRuntime
-    ? "Chords couldn’t be loaded. No lyrics are available on this device."
-    : "Chords couldn’t be loaded. No lyrics are available.";
+  return words[wordIndex]?.text ?? null;
 }

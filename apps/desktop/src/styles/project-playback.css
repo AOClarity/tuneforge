@@ -1871,6 +1871,143 @@
   gap: 0.8rem;
 }
 
+/* Synced practice surface: one stacked body of now-playing strip, chord lane,
+   bar grid and lyrics. */
+.playback-practice-body--synced {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.now-playing-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  align-items: baseline;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--divider);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--panel-strong) 60%, transparent);
+}
+
+.now-playing-strip__item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.now-playing-strip__item strong {
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.now-playing-strip__item--word {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.now-playing-strip__item--word strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.playback-lane {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-height: 0;
+}
+
+.playback-lane--chords {
+  flex: 0 0 auto;
+}
+
+.playback-lane--lyrics {
+  flex: 1 1 auto;
+  min-height: 12rem;
+}
+
+/* Bar grid: horizontal ruler, one element per visible bar, proportional width,
+   beat minor ticks, active-bar highlight, pickup label. */
+.bar-grid {
+  display: flex;
+  align-items: stretch;
+  gap: 0.25rem;
+  min-height: 3.5rem;
+  overflow-x: auto;
+  padding: 0.35rem 0.25rem;
+  border: 1px solid var(--divider);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--panel-strong) 46%, transparent);
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+.bar-grid__edge {
+  flex: 0 0 0.25rem;
+}
+
+.bar-grid__bar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.3rem;
+  min-width: 2.75rem;
+  padding: 0.35rem 0.2rem 0.45rem;
+  border: 1px solid var(--divider);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-muted) 64%, transparent);
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease,
+    color 140ms ease;
+}
+
+.bar-grid__bar:hover {
+  border-color: color-mix(in srgb, var(--playback-accent) 50%, transparent);
+  color: var(--text);
+}
+
+.bar-grid__bar--active {
+  border-color: color-mix(in srgb, var(--playback-accent) 72%, transparent);
+  background: color-mix(in srgb, var(--playback-accent) 20%, transparent);
+  color: var(--text);
+}
+
+.bar-grid__bar--pickup {
+  border-style: dashed;
+}
+
+.bar-grid__bar-number {
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.bar-grid__beats {
+  display: flex;
+  gap: 2px;
+  width: 100%;
+  justify-content: space-evenly;
+}
+
+.bar-grid__beat {
+  inline-size: 2px;
+  block-size: 0.55rem;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--muted) 42%, transparent);
+}
+
+.bar-grid__bar--active .bar-grid__beat {
+  background: color-mix(in srgb, var(--playback-accent) 60%, transparent);
+}
+
 .playback-workspace--focus {
   grid-template-columns: 3.75rem minmax(0, 1fr);
 }
@@ -2768,6 +2905,65 @@
 
   .playback-workspace--practice:has(.transport--mobile) .lead-sheet__row {
     padding: 0.65rem 0.75rem;
+  }
+}
+
+/* Phone (<= 390px): single column, bar ruler snaps one bar at a time, chord
+   lane overlays the same bar ruler, sticky 3-line header, lyrics auto-centre. */
+@media (max-width: 390px) {
+  .playback-practice-body--synced {
+    gap: 0.55rem;
+    padding-inline: 0.15rem;
+  }
+
+  .now-playing-strip {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    flex-wrap: nowrap;
+    gap: 0.4rem 0.7rem;
+    padding: 0.45rem 0.6rem;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--panel-strong) 92%, transparent);
+    backdrop-filter: blur(6px);
+  }
+
+  .now-playing-strip__item {
+    gap: 0.3rem;
+  }
+
+  .now-playing-strip__item strong {
+    font-size: 0.92rem;
+  }
+
+  .now-playing-strip__item--word {
+    flex: 1 1 4rem;
+  }
+
+  .bar-grid {
+    gap: 2px;
+    min-height: 3rem;
+    padding: 0.2rem 0.15rem;
+    scroll-snap-type: x mandatory;
+  }
+
+  .bar-grid__bar {
+    min-width: 44px;
+    min-height: 44px;
+    scroll-snap-align: start;
+    padding: 0.2rem 0.1rem 0.3rem;
+  }
+
+  .bar-grid__bar-number {
+    font-size: 0.72rem;
+  }
+
+  .playback-lane--chords .chord-timeline--practice {
+    min-height: 4.5rem;
+  }
+
+  .playback-lane--lyrics {
+    min-height: 10rem;
   }
 }
 
