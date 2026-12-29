@@ -15,6 +15,7 @@ tauri-build = { version = "2.6.3", features = [] }
 [patch.crates-io]
 whisper-rs-sys = { path = "native/whisper-rs-sys" }
 netdev = { path = "native/netdev" }
+netwatch = { path = "native/netwatch" }
 
 [features]
 default = []
