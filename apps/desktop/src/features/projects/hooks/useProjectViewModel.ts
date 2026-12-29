@@ -19,12 +19,14 @@ import {
   requireDurableAudioActionFormat,
 } from "../../../lib/durableAudio";
 import {
+  barsFromBeats,
   normalizeAnalysisTimingGrid,
   normalizeLoopAlignmentMode,
   snapLoopPointToTiming,
   type AnalysisTimingGrid,
   type LoopAlignmentMode,
 } from "../../../lib/timingGrid";
+import { activePracticeAt } from "../activePractice";
 import { usePlayback } from "../playback-context";
 import {
   buildChordDictionaryFollowProjectContext,
@@ -1351,6 +1353,42 @@ export function useProjectViewModel() {
     activeLyricsSegment?.words?.length
       ? findActiveLyricsWordIndex(activeLyricsSegment.words, playbackTimeSeconds)
       : -1;
+  // Bars for the synced practice view: prefer the backend's bars when it
+  // emitted them, otherwise derive them from beat timestamps (never a
+  // constant period, so tempo drift and pickups survive).
+  const practicedBars = useMemo(() => {
+    if (!analysisTimingGrid) {
+      return [];
+    }
+    if (analysisTimingGrid.bars.length > 0) {
+      return analysisTimingGrid.bars.map((bar) => ({
+        end_seconds: bar.end_seconds,
+        index: bar.index,
+        is_pickup:
+          analysisTimingGrid.beats[0] !== undefined &&
+          analysisTimingGrid.beats[0].beat_in_bar !== 1 &&
+          bar.index === 0,
+        start_seconds: bar.start_seconds,
+      }));
+    }
+    return barsFromBeats(
+      analysisTimingGrid.beats,
+      analysisTimingGrid.beats_per_bar,
+      playbackDurationSeconds,
+    );
+  }, [analysisTimingGrid, playbackDurationSeconds]);
+  // One derived selector so chord, lyric word and bar advance in lockstep
+  // from a single playback position (no per-lane lag on seek).
+  const activePractice = useMemo(
+    () =>
+      activePracticeAt({
+        bars: practicedBars,
+        chords: displayedChords,
+        lyrics: displayedLyrics,
+        playbackTimeSeconds,
+      }),
+    [displayedChords, displayedLyrics, practicedBars, playbackTimeSeconds],
+  );
   const combinedLeadSheetRows = useMemo(
     () =>
       buildLeadSheetRows(displayedLyrics, displayedChords, {
@@ -3020,6 +3058,8 @@ export function useProjectViewModel() {
     activeEnharmonicKeyContext,
     activeLyricsIndex,
     activeLyricsWordIndex,
+    activePractice,
+    practicedBars,
     activeStemCount,
     analysisQuery,
     artifactsQuery,
