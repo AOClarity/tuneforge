@@ -4,5 +4,12 @@
 <dict>
   <key>NSLocalNetworkUsageDescription</key>
   <string>TuneForge connects to a desktop you pair with to sync projects over your local network.</string>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsArbitraryLoads</key>
+    <true/>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
 </dict>
 </plist>
