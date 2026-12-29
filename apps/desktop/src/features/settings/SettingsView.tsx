@@ -1650,8 +1650,8 @@ export function SettingsView() {
                 .then(async (response) => {
                   const text = await response.text();
                   setRemoteApiStatus({
-                    tone: response.ok ? "success" : "error",
-                    message: `HTTP ${response.status}: ${text.slice(0, 160)}`,
+                    tone: response.ok ? "default" : "error",
+                    message: `${response.ok ? "OK" : "FAIL"} HTTP ${response.status}: ${text.slice(0, 160)}`,
                   });
                 })
                 .catch((error: unknown) => {
