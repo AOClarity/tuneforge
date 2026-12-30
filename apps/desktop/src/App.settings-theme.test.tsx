@@ -171,6 +171,33 @@ describe("Desktop app settings theme", () => {
     });
   });
 
+  it("defaults to BS-Roformer SW and keeps it selectable in the stem model picker", async () => {
+    const user = userEvent.setup();
+    renderApp(["/settings"]);
+
+    expect(await screen.findByRole("heading", { name: "Control Room" })).toBeInTheDocument();
+    const stemModels = await waitFor(() => {
+      const group = screen.getByRole("group", { name: "Default stem model" });
+      expect(within(group).getByRole("button", { name: /^BS-Roformer SW/ }))
+        .toHaveAttribute("aria-pressed", "true");
+      return group;
+    });
+    expect(within(stemModels).getByRole("button", { name: /^BS-Roformer SW/ }))
+      .toHaveTextContent("6 stems");
+    expect(within(stemModels).getByRole("button", { name: /^Default \(6 stems model\)/ }))
+      .toBeInTheDocument();
+    expect(within(stemModels).getByRole("button", { name: /^2 stems model/ }))
+      .toBeInTheDocument();
+
+    await user.click(within(stemModels).getByRole("button", { name: /^2 stems model/ }));
+    expect(JSON.parse(window.localStorage.getItem("tuneforge.ui-preferences") ?? "{}"))
+      .toMatchObject({ defaultStemModel: "htdemucs_ft" });
+
+    await user.click(within(stemModels).getByRole("button", { name: /^BS-Roformer SW/ }));
+    expect(JSON.parse(window.localStorage.getItem("tuneforge.ui-preferences") ?? "{}"))
+      .toMatchObject({ defaultStemModel: "bs_roformer_sw" });
+  });
+
   it("confirms lossy audio storage choices and resets to WAV", async () => {
     const user = userEvent.setup();
     renderApp(["/settings"]);

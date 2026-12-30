@@ -25,7 +25,7 @@ export type PlaybackDisplayMode = "lyrics" | "chords" | "combined";
 export type DefaultPlaybackDisplayMode = "auto" | PlaybackDisplayMode;
 export type DefaultBeatAnalysisBackend = "built-in" | "beat-this";
 export type DefaultChordBackend = "tuneforge-fast" | "crema-advanced" | "lv-chordia-submission";
-export type DefaultStemModel = "htdemucs_6s" | "htdemucs_ft";
+export type DefaultStemModel = "htdemucs_6s" | "htdemucs_ft" | "bs_roformer_sw";
 export type TunerVisualMode = "simple" | "wide-arc";
 export type { EnharmonicDisplayMode, LoopAlignmentMode };
 
@@ -129,7 +129,7 @@ export const DEFAULT_NOTATION_PREFERENCES: NotationPreferences = {
 export const DEFAULT_ANALYSIS_PREFERENCES: AnalysisPreferences = {
   defaultBeatAnalysisBackend: "beat-this",
   defaultChordBackend: "crema-advanced",
-  defaultStemModel: "htdemucs_6s",
+  defaultStemModel: "bs_roformer_sw",
 };
 
 export const DEFAULT_AUDIO_STORAGE_PREFERENCES: AudioStoragePreferences = {
@@ -201,7 +201,7 @@ export function isDefaultChordBackend(value: unknown): value is DefaultChordBack
 }
 
 export function isDefaultStemModel(value: unknown): value is DefaultStemModel {
-  return value === "htdemucs_6s" || value === "htdemucs_ft";
+  return value === "htdemucs_6s" || value === "htdemucs_ft" || value === "bs_roformer_sw";
 }
 
 function isTunerVisualMode(value: unknown): value is TunerVisualMode {

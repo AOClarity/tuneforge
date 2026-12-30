@@ -30,6 +30,20 @@ import { resetScreenWakeLockForTests } from "../lib/useScreenWakeLock";
 const DEFAULT_PROJECTS_LIMIT = 50;
 const DEFAULT_JOBS_LIMIT = 50;
 
+const MOCK_STEM_MODEL_LABELS: Record<string, string> = {
+  htdemucs_6s: "Default (6 stems model)",
+  htdemucs_ft: "2 stems model",
+  bs_roformer_sw: "BS-Roformer SW (6 stems)",
+};
+
+function normalizeMockStemModel(model: string | undefined | null): string {
+  return model === "htdemucs_ft" || model === "bs_roformer_sw" ? model : "htdemucs_6s";
+}
+
+function mockStemModelLabel(model: string): string {
+  return MOCK_STEM_MODEL_LABELS[model] ?? "Default (6 stems model)";
+}
+
 type MockListJobsParams = ListJobsParams & {
   sort_by?: string | null;
   sort_order?: string | null;
@@ -493,6 +507,17 @@ const {
         label: "2 stems model",
         sourceCount: 2,
         sources: ["vocals", "instrumental"],
+        unavailable_reason: null,
+      },
+      {
+        availability: "available",
+        available: true,
+        default: false,
+        description: "BS-Roformer SW six-source model.",
+        id: "bs_roformer_sw",
+        label: "BS-Roformer SW (6 stems)",
+        sourceCount: 6,
+        sources: ["vocals", "drums", "bass", "guitar", "piano", "other"],
         unavailable_reason: null,
       },
     ];
@@ -1913,7 +1938,7 @@ const {
         created_at: createdAt,
       },
     ];
-    const selectedStemModel = body.stem_model === "htdemucs_ft" ? "htdemucs_ft" : "htdemucs_6s";
+    const selectedStemModel = normalizeMockStemModel(body.stem_model);
     state.jobs.unshift(
       makeMockJob({
         project_id: id,
@@ -1922,7 +1947,7 @@ const {
         progress: 0,
         source_artifact_id: sourceArtifactId,
         stem_model: selectedStemModel,
-        stem_model_label: selectedStemModel === "htdemucs_ft" ? "2 stems model" : "Default (6 stems model)",
+        stem_model_label: mockStemModelLabel(selectedStemModel),
       }),
       makeMockJob({
         project_id: id,
@@ -2439,7 +2464,7 @@ const {
     },
   ) => {
     const sourceArtifactId = body.source_artifact_id ?? "art_source";
-    const stemModel = body.stem_model === "htdemucs_ft" ? "htdemucs_ft" : "htdemucs_6s";
+    const stemModel = normalizeMockStemModel(body.stem_model);
     const stemSources =
       stemModel === "htdemucs_ft"
         ? [
@@ -2488,7 +2513,7 @@ const {
       progress: 100,
       source_artifact_id: sourceArtifactId,
       stem_model: stemModel,
-      stem_model_label: stemModel === "htdemucs_ft" ? "2 stems model" : "Default (6 stems model)",
+      stem_model_label: mockStemModelLabel(stemModel),
       error_message: null,
       created_at: createdAt,
       updated_at: createdAt,

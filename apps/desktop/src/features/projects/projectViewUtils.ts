@@ -707,6 +707,9 @@ function formatStemModel(model: string | null | undefined) {
   if (model === "htdemucs_ft") {
     return "2 stems model";
   }
+  if (model === "bs_roformer_sw") {
+    return "BS-Roformer SW (6 stems)";
+  }
   return model;
 }
 

@@ -2,7 +2,10 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  DEFAULT_ANALYSIS_PREFERENCES,
+  DEFAULT_PREFERENCES,
   PreferencesProvider,
+  isDefaultStemModel,
   normalizePreferences,
   usePreferences,
 } from "./preferences";
@@ -23,6 +26,7 @@ function PreferenceProbe() {
 }
 
 describe("durable audio preferences", () => {
+
   beforeEach(() => window.localStorage.clear());
 
   it("normalizes missing and invalid values to WAV", () => {
@@ -79,5 +83,25 @@ describe("click output preferences", () => {
       metronomeOutputGain: 1,
       metronomeOutputMuted: true,
     });
+  });
+});
+
+describe("default stem model preferences", () => {
+  it("defaults to BS-Roformer SW", () => {
+    expect(DEFAULT_ANALYSIS_PREFERENCES.defaultStemModel).toBe("bs_roformer_sw");
+    expect(DEFAULT_PREFERENCES.defaultStemModel).toBe("bs_roformer_sw");
+    expect(normalizePreferences({}).defaultStemModel).toBe("bs_roformer_sw");
+  });
+
+  it("accepts the roformer id and rejects unknown ids", () => {
+    expect(isDefaultStemModel("bs_roformer_sw")).toBe(true);
+    expect(isDefaultStemModel("htdemucs_6s")).toBe(true);
+    expect(isDefaultStemModel("htdemucs_ft")).toBe(true);
+    expect(isDefaultStemModel("bs_roformer")).toBe(false);
+    expect(isDefaultStemModel("demucs")).toBe(false);
+    expect(normalizePreferences({ defaultStemModel: "bs_roformer_sw" }).defaultStemModel)
+      .toBe("bs_roformer_sw");
+    expect(normalizePreferences({ defaultStemModel: "bogus" }).defaultStemModel)
+      .toBe("bs_roformer_sw");
   });
 });

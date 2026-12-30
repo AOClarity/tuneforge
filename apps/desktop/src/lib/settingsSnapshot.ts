@@ -148,7 +148,7 @@ function validatePreferences(value: unknown, version: 1 | 2 | 3 | 4 | 5): UiPref
   requireSupported(isOneOf(value.defaultLoopAlignmentMode, ["free", "beat", "bar"]));
   requireSupported(isOneOf(value.defaultBeatAnalysisBackend, ["built-in", "beat-this"]));
   requireSupported(isOneOf(value.defaultChordBackend, ["tuneforge-fast", "crema-advanced", "lv-chordia-submission"]));
-  requireSupported(isOneOf(value.defaultStemModel, ["htdemucs_6s", "htdemucs_ft"]));
+  requireSupported(isOneOf(value.defaultStemModel, ["htdemucs_6s", "htdemucs_ft", "bs_roformer_sw"]));
   if (version >= 2) {
     requireSupported(isOneOf(value.defaultDurableAudioFormat, ["wav", "flac", "mp3", "m4a"]));
   }

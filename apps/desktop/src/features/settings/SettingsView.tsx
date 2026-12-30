@@ -53,6 +53,7 @@ import { TunerPreferenceControls } from "../tools/TunerPreferenceControls";
 import { OutputVolumeControl } from "../../components/OutputVolumeControl";
 import { useAudioOutput } from "../../lib/audioOutputContext";
 import {
+  isDefaultStemModel,
   usePreferences,
   type DefaultBeatAnalysisBackend,
   type DefaultChordBackend,
@@ -296,6 +297,11 @@ const fallbackStemModelOptions: ChoiceOption<DefaultStemModel>[] = [
     label: "2 stems model",
     description: "Separate vocals and a single instrumental track.",
   },
+  {
+    value: "bs_roformer_sw",
+    label: "BS-Roformer SW (6 stems)",
+    description: "Separate vocals, drums, bass, guitar, piano, and other.",
+  },
 ];
 
 function durableAudioFormatOptions(
@@ -383,7 +389,9 @@ function chordBackendLabel(
 }
 
 function stemModelLabel(value: DefaultStemModel) {
-  return value === "htdemucs_ft" ? "2 stems model" : "Default (6 stems model)";
+  if (value === "htdemucs_ft") return "2 stems model";
+  if (value === "bs_roformer_sw") return "BS-Roformer SW (6 stems)";
+  return "Default (6 stems model)";
 }
 
 function tunerInputDeviceLabel(value: string | null) {
@@ -585,9 +593,7 @@ function stemModelOptions(models: StemModelSchema[] | undefined): ChoiceOption<D
     return fallbackStemModelOptions;
   }
   return models
-    .filter((model): model is StemModelSchema & { id: DefaultStemModel } =>
-      model.id === "htdemucs_6s" || model.id === "htdemucs_ft",
-    )
+    .filter((model): model is StemModelSchema & { id: DefaultStemModel } => isDefaultStemModel(model.id))
     .map((model) => ({
       value: model.id,
       label: model.label,
@@ -1533,7 +1539,7 @@ export function SettingsView() {
           ) : null}
 
           <ChoiceGroup
-            description="Choose the Demucs model used when generating stems."
+            description="Choose the model used when generating stems."
             legend="Default stem model"
             onChange={setDefaultStemModel}
             options={stemModelChoices}

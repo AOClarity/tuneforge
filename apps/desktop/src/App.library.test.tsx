@@ -408,7 +408,7 @@ describe("Desktop app library", () => {
       output_format: "wav",
       beat_backend: "beat-this",
       chord_backend: "crema-advanced",
-      stem_model: "htdemucs_6s",
+      stem_model: "bs_roformer_sw",
     });
     expect(mockOpen).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -886,7 +886,7 @@ describe("Desktop app library", () => {
       output_format: "wav",
       beat_backend: "beat-this",
       chord_backend: "tuneforge-fast",
-      stem_model: "htdemucs_6s",
+      stem_model: "bs_roformer_sw",
       chord_backend_fallback_from: "crema-advanced",
     });
   });
@@ -914,7 +914,7 @@ describe("Desktop app library", () => {
       output_format: "wav",
       beat_backend: "beat-this",
       chord_backend: "crema-advanced",
-      stem_model: "htdemucs_6s",
+      stem_model: "bs_roformer_sw",
     });
   });
 

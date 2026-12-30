@@ -911,3 +911,44 @@ describe("formatJobStatusSummary", () => {
     expect(formatJobStatusSummary(job)).toBe("completed / Default (6 stems model) / MPS / 21 s");
   });
 });
+
+describe("formatJobStatusSummary stem model labels", () => {
+  const baseStemJob = {
+    analysis_version: null,
+    beat_backend: null,
+    beat_input: null,
+    chord_backend: null,
+    chord_backend_fallback_from: null,
+    chord_source: null,
+    completed_at: null,
+    created_at: "2026-04-18T13:16:00.000Z",
+    duration_seconds: 21,
+    error_message: null,
+    id: "job_stems",
+    progress: 100,
+    project_id: "proj_123",
+    result_artifact_ids: [],
+    runtime_device: null,
+    source_artifact_id: "art_source",
+    started_at: "2026-04-18T13:16:00.000Z",
+    status: "completed",
+    type: "stems",
+    updated_at: "2026-04-18T13:16:21.000Z",
+  } as unknown as Parameters<typeof formatJobStatusSummary>[0];
+
+  it("labels the bs-roformer id without a backend label", () => {
+    expect(formatJobStatusSummary({
+      ...baseStemJob,
+      stem_model: "bs_roformer_sw",
+      stem_model_label: null,
+    })).toContain("BS-Roformer SW (6 stems)");
+  });
+
+  it("prefers the backend-provided stem model label", () => {
+    expect(formatJobStatusSummary({
+      ...baseStemJob,
+      stem_model: "bs_roformer_sw",
+      stem_model_label: "BS-Roformer SW (6 stems)",
+    })).toContain("BS-Roformer SW (6 stems)");
+  });
+});

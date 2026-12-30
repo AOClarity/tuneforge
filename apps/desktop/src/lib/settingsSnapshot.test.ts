@@ -154,6 +154,17 @@ describe("settings snapshot migrations", () => {
       .toThrow("Unsupported settings file.");
   });
 
+  it("accepts bs_roformer_sw as a supported default stem model", () => {
+    expect(parseSettingsSnapshot(snapshot(5, {
+      ...DEFAULT_PREFERENCES,
+      defaultStemModel: "bs_roformer_sw",
+    })).preferences.defaultStemModel).toBe("bs_roformer_sw");
+    expect(() => parseSettingsSnapshot(snapshot(5, {
+      ...DEFAULT_PREFERENCES,
+      defaultStemModel: "not_a_model",
+    }))).toThrow("Unsupported settings file.");
+  });
+
   it("removes desktop output IDs from Android imports and exports", () => {
     const userAgent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Android WebView");
     try {

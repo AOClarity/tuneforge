@@ -116,7 +116,7 @@ describe("Desktop app project playback stems", () => {
       "proj_123",
       expect.objectContaining({
         mode: "stems",
-        stem_model: "htdemucs_6s",
+        stem_model: "bs_roformer_sw",
         output_format: "mp3",
         force: false,
         source_artifact_id: "art_source",
@@ -450,7 +450,7 @@ describe("Desktop app project playback stems", () => {
       "proj_123",
       expect.objectContaining({
         mode: "stems",
-        stem_model: "htdemucs_6s",
+        stem_model: "bs_roformer_sw",
         output_format: "wav",
         force: false,
         source_artifact_id: "art_preview",
