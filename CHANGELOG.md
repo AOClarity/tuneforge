@@ -9,6 +9,10 @@ download, installation, verification, signature, and publication instructions.
 
 - Search the linked Navidrome library and preview a YouTube link from the Library's add-from-source
   panel, then queue one track from the result list instead of pasting an id.
+- Stream a compressed AAC preview proxy for large stems. On constrained links a phone can start
+  playback in about a second instead of downloading ~200 MB of WAV per project; desktop keeps the
+  lossless WAV bytes. Opt in with `TUNEFORGE_PREVIEW_FORMAT=m4a`; `?variant=preview` selects the
+  proxy, and `GET /artifacts/{id}/proxy` reports whether one is available.
 
 ### Changed
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -10,6 +11,10 @@ from app.storage_profile import default_data_root
 
 _ALLOWED_BACKEND_HOSTS = ("127.0.0.1", "localhost", "0.0.0.0")
 _BACKEND_HOST_ERROR = "TUNEFORGE_HOST must be one of: 127.0.0.1, localhost, 0.0.0.0."
+_ALLOWED_PREVIEW_FORMATS = ("wav", "m4a")
+_PREVIEW_FORMAT_ERROR = "TUNEFORGE_PREVIEW_FORMAT must be one of: wav, m4a."
+_PREVIEW_BITRATE_PATTERN = re.compile(r"^\d{2,4}k$")
+_PREVIEW_BITRATE_ERROR = "TUNEFORGE_PREVIEW_BITRATE must look like '192k': 2-4 digits plus 'k'."
 
 
 def _default_data_root() -> Path:
@@ -33,6 +38,7 @@ class Settings:
     supported_import_formats: tuple[str, ...]
     supported_export_formats: tuple[str, ...]
     preview_format: str
+    preview_bitrate: str
     ffmpeg_path: str
     ffprobe_path: str
     stem_model: str
@@ -78,7 +84,8 @@ def get_settings() -> Settings:
         default_export_format="wav",
         supported_import_formats=("mp3", "wav", "flac", "m4a", "aac", "ogg", "mp4", "webm"),
         supported_export_formats=("wav", "flac", "mp3", "m4a"),
-        preview_format="wav",
+        preview_format=_parse_preview_format(os.environ.get("TUNEFORGE_PREVIEW_FORMAT", "wav")),
+        preview_bitrate=_parse_preview_bitrate(os.environ.get("TUNEFORGE_PREVIEW_BITRATE", "192k")),
         ffmpeg_path=os.environ.get("TUNEFORGE_FFMPEG_PATH", "ffmpeg"),
         ffprobe_path=os.environ.get("TUNEFORGE_FFPROBE_PATH", "ffprobe"),
         stem_model=os.environ.get("TUNEFORGE_STEM_MODEL", "htdemucs_6s"),
@@ -133,6 +140,20 @@ def _parse_backend_host(value: str) -> str:
     if host not in _ALLOWED_BACKEND_HOSTS:
         raise ValueError(_BACKEND_HOST_ERROR)
     return host
+
+
+def _parse_preview_format(value: str) -> str:
+    preview_format = value.strip().lower()
+    if preview_format not in _ALLOWED_PREVIEW_FORMATS:
+        raise ValueError(_PREVIEW_FORMAT_ERROR)
+    return preview_format
+
+
+def _parse_preview_bitrate(value: str) -> str:
+    bitrate = value.strip().lower()
+    if not _PREVIEW_BITRATE_PATTERN.match(bitrate):
+        raise ValueError(_PREVIEW_BITRATE_ERROR)
+    return bitrate
 
 
 def _parse_additional_cors_origins(value: str) -> tuple[str, ...]:

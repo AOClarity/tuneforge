@@ -1518,6 +1518,18 @@ class ArtifactsResponse(BaseModel):
     artifacts: list[ArtifactSchema]
 
 
+class ArtifactProxySchema(BaseModel):
+    parent_artifact_id: str
+    preview_format: str
+    proxy_enabled: bool
+    bitrate: str
+    available: bool
+    proxy_artifact_id: str | None = None
+    proxy_format: str | None = None
+    size_bytes: int | None = None
+    stream_url: str | None = None
+
+
 class RetuneRequest(BaseModel):
     target_reference_hz: float | None = None
     target_cents_offset: float | None = None

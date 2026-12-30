@@ -323,6 +323,8 @@ their own root and ignore inherited production data/cache/sync overrides.
 | `TUNEFORGE_DATA_DIR` | OS-specific | Override for the data directory (database, projects, TuneForge-owned cache). It does not control upstream Demucs, Whisper, or beat-this caches. |
 | `TUNEFORGE_FFMPEG_PATH` | `ffmpeg` | Override the `ffmpeg` binary location. |
 | `TUNEFORGE_FFPROBE_PATH` | `ffprobe` | Override the `ffprobe` binary location. |
+| `TUNEFORGE_PREVIEW_FORMAT` | `wav` | Streamed preview quality for audio artifacts. `wav` streams the lossless original (no proxy). `m4a` serves a compressed AAC proxy for `?variant=preview` requests; desktop keeps lossless bytes when it omits the variant. |
+| `TUNEFORGE_PREVIEW_BITRATE` | `192k` | AAC bitrate for the `m4a` preview proxy. Must look like `192k` (2-4 digits plus `k`); also selects the on-disk proxy cache key. |
 | `TUNEFORGE_STEM_MODEL` | `htdemucs_6s` | Default Demucs model used for stem separation. |
 | `TUNEFORGE_SECTION_DEVICE` | `auto` | `auto`, `cpu`, `mps`, or `cuda`. Shared auto selection prefers compatible CUDA, then MPS, then CPU; explicit unavailable accelerators fail. |
 | `TUNEFORGE_STEM_DEVICE` | `auto` | One of `auto`, `cpu`, `mps`, `cuda`. `auto` prefers compatible CUDA, then MPS, then CPU. |

@@ -9,9 +9,16 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.dependencies import get_db
 from app.errors import AppError
 from app.models import Artifact
+from app.schemas import ArtifactProxySchema
+from app.services.audio_proxy import (
+    ensure_audio_proxy,
+    is_proxyable_audio,
+    preview_proxy_enabled,
+)
 
 router = APIRouter(prefix="/artifacts", tags=["artifacts"])
 
@@ -35,7 +42,7 @@ AUDIO_MEDIA_TYPES = {
 ARTIFACT_CACHE_CONTROL = "private, max-age=0, must-revalidate"
 
 
-def _validators_for(stat_result: __import__("os").stat_result) -> tuple[str, str]:
+def _validators_for(stat_result: os.stat_result) -> tuple[str, str]:
     """Mirror Starlette's stat-derived validators so both agree on one value."""
     etag_base = f"{stat_result.st_mtime}-{stat_result.st_size}"
     etag = f'"{hashlib.md5(etag_base.encode(), usedforsecurity=False).hexdigest()}"'
@@ -66,15 +73,31 @@ def _if_modified_since_matches(header_value: str, last_modified: str) -> bool:
 def stream_artifact(
     artifact_id: str,
     request: Request,
+    variant: str | None = None,
     session: Session = Depends(get_db),
 ) -> Response:
     artifact = session.get(Artifact, artifact_id)
     if artifact is None:
         raise AppError("ARTIFACT_NOT_FOUND", "Artifact not found.", status_code=404)
-    path = Path(artifact.path)
+    settings = get_settings()
+    delivery = artifact
+    if variant is not None:
+        if variant != "preview":
+            raise AppError(
+                "INVALID_REQUEST",
+                f"Unsupported stream variant {variant!r}; the only supported variant is 'preview'.",
+                status_code=422,
+                details={"variant": variant, "supported": ["preview"]},
+            )
+        # ``preview_format == "wav"`` and non-audio artifacts keep streaming the
+        # original bytes: no transcode, no proxy artifact.
+        proxy = ensure_audio_proxy(session, artifact, settings)
+        if proxy is not None:
+            delivery = proxy
+    path = Path(delivery.path)
     if not path.exists():
         raise AppError("ARTIFACT_NOT_FOUND", "Artifact file no longer exists.", status_code=404)
-    media_type = AUDIO_MEDIA_TYPES.get(artifact.format.lower(), f"audio/{artifact.format}")
+    media_type = AUDIO_MEDIA_TYPES.get(delivery.format.lower(), f"audio/{delivery.format}")
     etag, last_modified = _validators_for(path.stat())
     headers = {
         "etag": etag,
@@ -98,4 +121,32 @@ def stream_artifact(
         filename=path.name,
         content_disposition_type="inline",
         headers=headers,
+    )
+
+
+@router.get("/{artifact_id}/proxy", response_model=ArtifactProxySchema)
+def artifact_proxy(
+    artifact_id: str,
+    session: Session = Depends(get_db),
+) -> ArtifactProxySchema:
+    artifact = session.get(Artifact, artifact_id)
+    if artifact is None:
+        raise AppError("ARTIFACT_NOT_FOUND", "Artifact not found.", status_code=404)
+    settings = get_settings()
+    enabled = preview_proxy_enabled(settings) and is_proxyable_audio(artifact)
+    proxy = ensure_audio_proxy(session, artifact, settings) if enabled else None
+    return ArtifactProxySchema(
+        parent_artifact_id=artifact.id,
+        preview_format=settings.preview_format,
+        proxy_enabled=enabled,
+        bitrate=settings.preview_bitrate,
+        available=proxy is not None,
+        proxy_artifact_id=proxy.id if proxy is not None else None,
+        proxy_format=proxy.format if proxy is not None else None,
+        size_bytes=proxy.size_bytes if proxy is not None else None,
+        stream_url=(
+            f"{settings.api_prefix}/artifacts/{artifact.id}/stream?variant=preview"
+            if proxy is not None
+            else None
+        ),
     )
