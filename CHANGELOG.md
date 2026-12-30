@@ -5,8 +5,15 @@ download, installation, verification, signature, and publication instructions.
 
 ## [Unreleased]
 
+### Added
+
+- Search the linked Navidrome library and preview a YouTube link from the Library's add-from-source
+  panel, then queue one track from the result list instead of pasting an id.
+
 ### Changed
 
+- Name projects imported from YouTube or Navidrome after the resolved track, such as
+  `KATSEYE - Tonight I Might`, instead of the video or library id.
 - Select the BS-Roformer SW six-stem separator from Settings, now the default stem model for new
   imports and stem jobs; the Demucs six-stem and two-stem models stay available.
 - Generate guitar voicings faster when opening the Chord Dictionary, with the same rankings and saved choices.

@@ -277,6 +277,26 @@ Point the iOS app's Backend setting (or the `VITE_API_BASE_URL` build default) a
 Mac's Tailscale address, e.g. `http://<tailscale-ip>:8765`. The Tauri iOS webview origin
 `tauri://localhost` is already in the default CORS allowlist.
 
+### Add-from-source imports
+
+`app/services/source_fetch.py` acquires reference audio for the Library's add-from-source panel.
+Each fetch caches `<source id>.wav` under `<data root>/cache/source-fetch/` together with a
+`<source id>.json` metadata sidecar holding the resolved title, artist, album, and duration. The
+sidecar lets a cache hit name the new project `Artist - Title` instead of the raw YouTube video id
+or Navidrome track id, and an explicit request `display_name` still overrides it.
+
+- `POST /api/v1/sources/youtube` and `POST /api/v1/sources/navidrome` create a project and queue its
+  analyze, stems, chords, lyrics, and (desktop only) sections jobs.
+- `GET /api/v1/sources/navidrome/search?q=<term>&limit=<n>` returns at most 25 normalised
+  `{id, title, artist, album, duration_seconds, imported}` tracks. `imported` means a project
+  already uses that track's cached wav as its source path.
+- `GET /api/v1/sources/youtube/preview?ref=<url-or-id>` resolves the title, artist, and duration of
+  a link without downloading audio.
+- `GET /api/v1/sources/navidrome/status` reports whether the server is configured.
+
+Subsonic credentials come from the settings below and stay in outbound requests only: they are
+never logged, returned, or written to the sidecar.
+
 ## Vocal refinement
 
 `Refine Vocals` uses the pinned Mega53 lead/backing heads with the associated source mix and its

@@ -570,6 +570,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sources/navidrome/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Navidrome Search */
+        get: operations["navidrome_search_api_v1_sources_navidrome_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sources/youtube/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Youtube Preview */
+        get: operations["youtube_preview_api_v1_sources_youtube_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs": {
         parameters: {
             query?: never;
@@ -1953,10 +1987,63 @@ export interface components {
             /** Stem Model */
             stem_model?: string | null;
         };
+        /** SourcePreviewResponse */
+        SourcePreviewResponse: {
+            /** Ref */
+            ref: string;
+            /** Source Kind */
+            source_kind: string;
+            /** Resolved Id */
+            resolved_id?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Artist */
+            artist?: string | null;
+            /** Album */
+            album?: string | null;
+            /** Duration Seconds */
+            duration_seconds?: number | null;
+            /**
+             * Cached
+             * @default false
+             */
+            cached?: boolean;
+            /** Suggested Display Name */
+            suggested_display_name?: string | null;
+        };
+        /** SourceSearchResponse */
+        SourceSearchResponse: {
+            /** Query */
+            query: string;
+            /** Configured */
+            configured: boolean;
+            /** Available */
+            available: boolean;
+            /** Tracks */
+            tracks?: components["schemas"]["SourceTrackSchema"][];
+        };
         /** SourceServiceStatusResponse */
         SourceServiceStatusResponse: {
             /** Configured */
             configured: boolean;
+        };
+        /** SourceTrackSchema */
+        SourceTrackSchema: {
+            /** Id */
+            id: string;
+            /** Title */
+            title?: string | null;
+            /** Artist */
+            artist?: string | null;
+            /** Album */
+            album?: string | null;
+            /** Duration Seconds */
+            duration_seconds?: number | null;
+            /**
+             * Imported
+             * @default false
+             */
+            imported?: boolean;
         };
         /** StemModelSchema */
         StemModelSchema: {
@@ -4512,6 +4599,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SourceServiceStatusResponse"];
+                };
+            };
+        };
+    };
+    navidrome_search_api_v1_sources_navidrome_search_get: {
+        parameters: {
+            query?: {
+                /** @description Search term. */
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceSearchResponse"];
+                };
+            };
+            /** @description The search query is blank. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Navidrome returned an error. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    youtube_preview_api_v1_sources_youtube_preview_get: {
+        parameters: {
+            query?: {
+                /** @description YouTube URL, video id, or search term. */
+                ref?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourcePreviewResponse"];
+                };
+            };
+            /** @description The source reference is blank. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The reference could not be resolved. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

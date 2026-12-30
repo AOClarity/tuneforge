@@ -92,6 +92,9 @@ export type ProjectUpdateRequest = components["schemas"]["ProjectUpdateRequest"]
 export type ProjectImportRequest = components["schemas"]["ProjectImportRequest"];
 export type SourceImportRequest = components["schemas"]["SourceImportRequest"];
 export type SourceServiceStatusResponse = components["schemas"]["SourceServiceStatusResponse"];
+export type SourceSearchResponse = components["schemas"]["SourceSearchResponse"];
+export type SourceTrack = NonNullable<components["schemas"]["SourceSearchResponse"]["tracks"]>[number];
+export type SourcePreviewResponse = components["schemas"]["SourcePreviewResponse"];
 export type StemRequest = components["schemas"]["StemRequest"];
 export type VocalSubstemsRequest = components["schemas"]["VocalSubstemsRequest"];
 export type VocalSubstemCapabilitiesResponse = components["schemas"]["VocalSubstemCapabilitiesResponse"];
@@ -2193,6 +2196,8 @@ export type TuneForgeClient = {
   importFromYoutube: (body: SourceImportRequest) => Promise<components["schemas"]["ProjectResponse"]>;
   importFromNavidrome: (body: SourceImportRequest) => Promise<components["schemas"]["ProjectResponse"]>;
   getNavidromeStatus: () => Promise<SourceServiceStatusResponse>;
+  searchNavidrome: (params: { q: string; limit?: number }) => Promise<SourceSearchResponse>;
+  previewYoutube: (ref: string) => Promise<SourcePreviewResponse>;
   getProject: (projectId: string) => Promise<components["schemas"]["ProjectResponse"]>;
   updateProject: (projectId: string, body: ProjectUpdateRequest) => Promise<components["schemas"]["ProjectResponse"]>;
   deleteProject: (projectId: string) => Promise<components["schemas"]["DeleteResponse"]>;
@@ -2445,6 +2450,10 @@ function createHttpTuneForgeClient(): TuneForgeClient {
     importFromNavidrome: (body: SourceImportRequest) =>
       unwrap(client.POST("/api/v1/sources/navidrome", { body })),
     getNavidromeStatus: () => unwrap(client.GET("/api/v1/sources/navidrome/status")),
+    searchNavidrome: (params: { q: string; limit?: number }) =>
+      unwrap(client.GET("/api/v1/sources/navidrome/search", { params: { query: params } })),
+    previewYoutube: (ref: string) =>
+      unwrap(client.GET("/api/v1/sources/youtube/preview", { params: { query: { ref } } })),
     getProject: (projectId: string) => unwrap(client.GET("/api/v1/projects/{project_id}", { params: { path: { project_id: projectId } } })),
     updateProject: (projectId: string, body: ProjectUpdateRequest) =>
       unwrap(client.PATCH("/api/v1/projects/{project_id}", { params: { path: { project_id: projectId } }, body })),
@@ -2636,6 +2645,13 @@ function createMobileTuneForgeClient(platform: "android" | "ios"): TuneForgeClie
     importFromYoutube: async () => { throw unsupportedRuntimeError("Source import"); },
     importFromNavidrome: async () => { throw unsupportedRuntimeError("Source import"); },
     getNavidromeStatus: async () => ({ configured: false }),
+    searchNavidrome: async (params: { q: string }) => ({
+      query: params.q,
+      configured: false,
+      available: false,
+      tracks: [],
+    }),
+    previewYoutube: async () => { throw unsupportedRuntimeError("Source import"); },
     getProject: (projectId: string) => invokeMobile("mobile_get_project", { projectId }),
     updateProject: (projectId: string, body: ProjectUpdateRequest) =>
       invokeMobile("mobile_update_project", { projectId, payload: body }),
@@ -2891,6 +2907,8 @@ export const api: TuneForgeClient = withJobLifecycle({
   importFromYoutube: (body) => activeClient.importFromYoutube(body),
   importFromNavidrome: (body) => activeClient.importFromNavidrome(body),
   getNavidromeStatus: () => activeClient.getNavidromeStatus(),
+  searchNavidrome: (params: { q: string; limit?: number }) => activeClient.searchNavidrome(params),
+  previewYoutube: (ref: string) => activeClient.previewYoutube(ref),
   getProject: (projectId: string) => activeClient.getProject(projectId),
   updateProject: (projectId: string, body: ProjectUpdateRequest) => activeClient.updateProject(projectId, body),
   deleteProject: (projectId: string) => activeClient.deleteProject(projectId),

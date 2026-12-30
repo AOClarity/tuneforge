@@ -11,9 +11,12 @@ import {
   mockImportFromNavidrome,
   mockListProjects,
   mockOpen,
+  mockPreviewYoutube,
+  mockSearchNavidrome,
   renderApp,
   setBeatBackends,
   setChordBackends,
+  setNavidromeTracks,
   setProjects,
   triggerMockIntersectionObserver,
 } from "./test/appTestHarness";
@@ -989,5 +992,132 @@ describe("Library add-from-source panel", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Navidrome credentials are not configured");
+  });
+});
+
+
+describe("Library Navidrome search picker", () => {
+  beforeEach(resetAppTestHarness);
+
+  it("renders normalised result rows and adds the selected track id", async () => {
+    const user = userEvent.setup();
+    setNavidromeTracks([
+      {
+        id: "track_katseye",
+        title: "Tonight I Might",
+        artist: "KATSEYE",
+        album: "SIS (Soft Is Strong)",
+        duration_seconds: 156,
+        imported: false,
+      },
+      {
+        id: "track_itzy",
+        title: "Run Away",
+        artist: "Itzy",
+        album: "Guess Who",
+        duration_seconds: 207,
+        imported: true,
+      },
+    ]);
+    renderApp(["/"]);
+
+    await user.type(screen.getByLabelText("Navidrome track id or search"), "Katseye");
+
+    expect(await screen.findByText("KATSEYE — Tonight I Might")).toBeInTheDocument();
+    expect(screen.getByText("SIS (Soft Is Strong) · 2:36")).toBeInTheDocument();
+    expect(screen.getByText("Itzy — Run Away")).toBeInTheDocument();
+    expect(screen.getByText("Guess Who · 3:27 · already in the library")).toBeInTheDocument();
+    expect(mockSearchNavidrome).toHaveBeenCalledWith({ q: "Katseye", limit: 10 });
+
+    await user.click(screen.getByRole("button", { name: "Add KATSEYE — Tonight I Might" }));
+
+    await waitFor(() =>
+      expect(mockImportFromNavidrome).toHaveBeenCalledWith(
+        expect.objectContaining({ ref: "track_katseye" }),
+      ),
+    );
+  });
+
+  it("shows an empty state when the library has no match", async () => {
+    const user = userEvent.setup();
+    setNavidromeTracks([]);
+    renderApp(["/"]);
+
+    await user.type(screen.getByLabelText("Navidrome track id or search"), "no such song here");
+
+    expect(await screen.findByText("No matches in your library.")).toBeInTheDocument();
+    expect(mockImportFromNavidrome).not.toHaveBeenCalled();
+  });
+
+  it("reports when Navidrome is not configured on the backend", async () => {
+    const user = userEvent.setup();
+    mockSearchNavidrome.mockResolvedValueOnce({
+      query: "Run",
+      configured: false,
+      available: false,
+      tracks: [],
+    });
+    renderApp(["/"]);
+
+    await user.type(screen.getByLabelText("Navidrome track id or search"), "Run");
+
+    expect(await screen.findByText(/Navidrome is not configured on the backend/)).toBeInTheDocument();
+  });
+
+  it("keeps a raw track id on the direct-add path", async () => {
+    const user = userEvent.setup();
+    renderApp(["/"]);
+    const rawId = "2rKMtX1lJC70wWQau0I7G0";
+
+    await user.type(screen.getByLabelText("Navidrome track id or search"), rawId);
+    await user.click(screen.getByRole("button", { name: "Add from Navidrome" }));
+
+    await waitFor(() =>
+      expect(mockImportFromNavidrome).toHaveBeenCalledWith(expect.objectContaining({ ref: rawId })),
+    );
+    expect(mockSearchNavidrome).not.toHaveBeenCalled();
+  });
+});
+
+describe("Library YouTube preview", () => {
+  beforeEach(resetAppTestHarness);
+
+  it("shows the resolved title for a pasted link", async () => {
+    const user = userEvent.setup();
+    mockPreviewYoutube.mockResolvedValueOnce({
+      ref: "https://www.youtube.com/watch?v=o7V0iD8cAaI",
+      source_kind: "youtube",
+      resolved_id: "o7V0iD8cAaI",
+      title: "BTS (\ubc29\ud55c\uc18c\ub144\ub2e8) 'SWIM with Jin (Alternative Rock Remix)' Visualizer",
+      artist: "BANGTANTV",
+      album: null,
+      duration_seconds: 191,
+      cached: false,
+      suggested_display_name:
+        "BANGTANTV - BTS (\ubc29\ud55c\uc18c\ub144\ub2e8) 'SWIM with Jin (Alternative Rock Remix)' Visualizer",
+    });
+    renderApp(["/"]);
+
+    await user.type(
+      screen.getByLabelText("YouTube URL or search"),
+      "https://www.youtube.com/watch?v=o7V0iD8cAaI",
+    );
+
+    expect(
+      await screen.findByText(/SWIM with Jin \(Alternative Rock Remix\)' Visualizer/),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(mockPreviewYoutube).toHaveBeenCalledWith(
+      "https://www.youtube.com/watch?v=o7V0iD8cAaI",
+    ));
+  });
+
+  it("does not preview a bare search term", async () => {
+    const user = userEvent.setup();
+    renderApp(["/"]);
+
+    await user.type(screen.getByLabelText("YouTube URL or search"), "bts run japanese ver");
+
+    await waitFor(() => expect(mockListProjects).toHaveBeenCalled());
+    expect(mockPreviewYoutube).not.toHaveBeenCalled();
   });
 });

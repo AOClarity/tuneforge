@@ -203,6 +203,34 @@ class SourceServiceStatusResponse(BaseModel):
     configured: bool
 
 
+class SourceTrackSchema(BaseModel):
+    id: str
+    title: str | None = None
+    artist: str | None = None
+    album: str | None = None
+    duration_seconds: float | None = None
+    imported: bool = False
+
+
+class SourceSearchResponse(BaseModel):
+    query: str
+    configured: bool
+    available: bool
+    tracks: list[SourceTrackSchema] = Field(default_factory=list)
+
+
+class SourcePreviewResponse(BaseModel):
+    ref: str
+    source_kind: str
+    resolved_id: str | None = None
+    title: str | None = None
+    artist: str | None = None
+    album: str | None = None
+    duration_seconds: float | None = None
+    cached: bool = False
+    suggested_display_name: str | None = None
+
+
 class ProjectUpdateRequest(BaseModel):
     display_name: str | None = None
     source_key_override: str | None = None

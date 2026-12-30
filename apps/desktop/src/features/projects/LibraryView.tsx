@@ -1,9 +1,15 @@
-import { startTransition, useDeferredValue, useState, type PropsWithChildren } from "react";
+import { startTransition, useDeferredValue, useEffect, useState, type PropsWithChildren } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Music2, Upload } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import { api, getRuntimePlatform, getProjectSyncSummary, type ProjectSchema } from "../../lib/api";
+import {
+  api,
+  getRuntimePlatform,
+  getProjectSyncSummary,
+  type ProjectSchema,
+  type SourceTrack,
+} from "../../lib/api";
 import { formatLocalDateTime, normalizeApiDateTime } from "../../lib/datetime";
 import { usePreferences } from "../../lib/preferences";
 import {
@@ -19,6 +25,130 @@ const MAX_IMPORT_SELECTION = 25;
 const LIBRARY_PROJECTS_PAGE_SIZE = 50;
 const IMPORT_FILE_EXTENSIONS = ["mp3", "wav", "flac", "m4a", "aac", "ogg", "mp4", "webm"];
 const ANDROID_IMPORT_MIME_ALIASES = ["audio/mp4", "audio/aac-adts"];
+const SOURCE_SEARCH_DEBOUNCE_MS = 300;
+const SOURCE_SEARCH_LIMIT = 10;
+// Navidrome hands out 32-char hex ids; a bare long token stays on the raw-id path
+// instead of firing a search that cannot match it.
+const TRACK_ID_PATTERN = /^[A-Za-z0-9_-]{16,}$/;
+const YOUTUBE_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
+const YOUTUBE_HOST_PATTERN = /(?:youtube\.com|youtu\.be)\//i;
+
+function useDebouncedValue<T>(value: T, delayMs: number) {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(value), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
+}
+
+function looksLikeTrackId(value: string) {
+  return TRACK_ID_PATTERN.test(value.trim());
+}
+
+function looksLikeYoutubeLink(value: string) {
+  const trimmed = value.trim();
+  return YOUTUBE_ID_PATTERN.test(trimmed) || YOUTUBE_HOST_PATTERN.test(trimmed);
+}
+
+function formatTrackSecondaryLine(track: SourceTrack) {
+  const duration = formatDuration(track.duration_seconds);
+  const album = track.album?.trim();
+  if (album && duration !== "Unknown length") return `${album} · ${duration}`;
+  return album || duration;
+}
+
+function formatTrackTitle(track: SourceTrack) {
+  const title = track.title?.trim() || track.id;
+  const artist = track.artist?.trim();
+  return artist ? `${artist} — ${title}` : title;
+}
+
+function NavidromeSearchResults({
+  tracks,
+  isPending,
+  isError,
+  errorMessage,
+  configured,
+  available,
+  query,
+  isAddPending,
+  onAdd,
+}: {
+  tracks: SourceTrack[];
+  isPending: boolean;
+  isError: boolean;
+  errorMessage: string | null;
+  configured: boolean;
+  available: boolean;
+  query: string;
+  isAddPending: boolean;
+  onAdd: (track: SourceTrack) => void;
+}) {
+  if (!query) {
+    return null;
+  }
+  if (isError) {
+    return (
+      <p className="library-source-results__status" role="alert">
+        {errorMessage ?? "Navidrome search failed."}
+      </p>
+    );
+  }
+  if (isPending) {
+    return (
+      <p className="library-source-results__status" aria-live="polite">
+        Searching your library…
+      </p>
+    );
+  }
+  if (!configured) {
+    return (
+      <p className="library-source-results__status" aria-live="polite">
+        Navidrome is not configured on the backend.
+      </p>
+    );
+  }
+  if (!available) {
+    return (
+      <p className="library-source-results__status" aria-live="polite">
+        Navidrome is configured but could not be reached from the backend.
+      </p>
+    );
+  }
+  if (!tracks.length) {
+    return (
+      <p className="library-source-results__status" aria-live="polite">
+        No matches in your library.
+      </p>
+    );
+  }
+  return (
+    <ul aria-label="Navidrome search results" className="library-source-results">
+      {tracks.map((track) => (
+        <li className="library-source-results__row" key={track.id}>
+          <div className="library-source-results__text">
+            <span className="library-source-results__title">{formatTrackTitle(track)}</span>
+            <span className="library-source-results__meta">
+              {track.imported
+                ? `${formatTrackSecondaryLine(track)} · already in the library`
+                : formatTrackSecondaryLine(track)}
+            </span>
+          </div>
+          <button
+            aria-label={`Add ${formatTrackTitle(track)}`}
+            className="button button--ghost button--small"
+            disabled={isAddPending}
+            onClick={() => onAdd(track)}
+            type="button"
+          >
+            Add
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 function formatDuration(durationSeconds: number | null | undefined) {
   if (!durationSeconds) return "Unknown length";
@@ -299,6 +429,18 @@ export function LibraryView() {
   const [youtubeDraft, setYoutubeDraft] = useState("");
   const [navidromeDraft, setNavidromeDraft] = useState("");
   const deferredSearch = useDeferredValue(searchDraft.trim());
+  const navidromeQuery = useDebouncedValue(navidromeDraft.trim(), SOURCE_SEARCH_DEBOUNCE_MS);
+  const youtubePreviewRef = useDebouncedValue(youtubeDraft.trim(), SOURCE_SEARCH_DEBOUNCE_MS);
+  const navidromeSearchQuery = useQuery({
+    queryKey: ["sources", "navidrome", "search", navidromeQuery],
+    enabled: navidromeQuery.length > 0 && !looksLikeTrackId(navidromeQuery),
+    queryFn: () => api.searchNavidrome({ q: navidromeQuery, limit: SOURCE_SEARCH_LIMIT }),
+  });
+  const youtubePreviewQuery = useQuery({
+    queryKey: ["sources", "youtube", "preview", youtubePreviewRef],
+    enabled: looksLikeYoutubeLink(youtubePreviewRef),
+    queryFn: () => api.previewYoutube(youtubePreviewRef),
+  });
   const showSubtitle = informationDensity !== "minimal";
   const mobileCapabilitiesQuery = useQuery({
     queryKey: ["runtime", "mobile-capabilities"],
@@ -486,7 +628,11 @@ export function LibraryView() {
       setImportNotice(null);
     },
     onSuccess: async (result) => {
-      await queryClient.invalidateQueries({ queryKey: ["projects"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["projects"] }),
+        queryClient.invalidateQueries({ queryKey: ["sources", "navidrome", "search"] }),
+        queryClient.invalidateQueries({ queryKey: ["sources", "youtube", "preview"] }),
+      ]);
       setImportNotice({
         kind: "summary",
         message: `Added "${result.project.display_name}" from ${
@@ -610,6 +756,26 @@ export function LibraryView() {
             Add from YouTube
           </button>
         </div>
+        {youtubePreviewQuery.isFetching || youtubePreviewQuery.isSuccess ? (
+          <p className="library-source-preview" aria-live="polite">
+            {youtubePreviewQuery.isFetching ? (
+              "Resolving this YouTube link…"
+            ) : (
+              <>
+                <span className="library-source-preview__title">
+                  {youtubePreviewQuery.data?.suggested_display_name
+                    ?? youtubePreviewQuery.data?.title
+                    ?? "Could not resolve a title"}
+                </span>
+                {youtubePreviewQuery.data?.duration_seconds ? (
+                  <span className="artifact-meta">
+                    {` · ${formatDuration(youtubePreviewQuery.data.duration_seconds)}`}
+                  </span>
+                ) : null}
+              </>
+            )}
+          </p>
+        ) : null}
         <div className="library-source-panel__field">
           <label className="search-field">
             <span className="search-field__label">Add from Navidrome</span>
@@ -633,9 +799,28 @@ export function LibraryView() {
             disabled={sourceImportMutation.isPending || !navidromeDraft.trim()}
             onClick={() => sourceImportMutation.mutate({ source: "navidrome", ref: navidromeDraft })}
           >
-            Add from Navidrome
+            {sourceImportMutation.isPending ? "Adding..." : "Add from Navidrome"}
           </button>
         </div>
+        {looksLikeTrackId(navidromeQuery) ? (
+          <p className="library-source-results__status" aria-live="polite">
+            That looks like a track id — add it directly, or search by artist or title.
+          </p>
+        ) : (
+          <NavidromeSearchResults
+            available={navidromeSearchQuery.data?.available ?? false}
+            configured={navidromeSearchQuery.data?.configured ?? false}
+            errorMessage={
+              navidromeSearchQuery.error ? getImportErrorMessage(navidromeSearchQuery.error) : null
+            }
+            isAddPending={sourceImportMutation.isPending}
+            isError={navidromeSearchQuery.isError}
+            isPending={navidromeSearchQuery.isPending}
+            onAdd={(track) => sourceImportMutation.mutate({ source: "navidrome", ref: track.id })}
+            query={navidromeQuery}
+            tracks={navidromeSearchQuery.data?.tracks ?? []}
+          />
+        )}
       </div>
 
       <div className="panel library-toolbar">

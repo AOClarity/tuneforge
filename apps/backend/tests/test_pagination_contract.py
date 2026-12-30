@@ -37,6 +37,11 @@ SYNC_DOCUMENT_RESPONSE_CONTRACTS = {
 JOB_ACTION_DOCUMENT_RESPONSE_CONTRACTS = {
     ("/api/v1/jobs/bulk", "post"): "BulkJobsResponse",
 }
+BOUNDED_SEARCH_RESPONSE_CONTRACTS = {
+    # A picker asks for the first N hits (server-capped) instead of paging with an
+    # offset, so the list is neither offset-paginated nor a plain document field.
+    ("/api/v1/sources/navidrome/search", "get"): "SourceSearchResponse",
+}
 PROJECT_CHILD_DOCUMENT_ARRAY_FIELDS = {
     "AnalysisTimingSchema": ("beats", "bars"),
     "ChordResponse": ("source_segments", "timeline"),
@@ -71,6 +76,7 @@ EXPLICIT_UNPAGINATED_RESPONSE_CONTRACTS = {
 CLASSIFIED_ARRAY_RESPONSE_ROUTE_KEYS = {
     *PAGINATED_RESPONSE_CONTRACTS,
     *EXPLICIT_UNPAGINATED_RESPONSE_CONTRACTS,
+    *BOUNDED_SEARCH_RESPONSE_CONTRACTS,
 }
 UNPAGINATED_ROUTE_CONTRACTS = set(EXPLICIT_UNPAGINATED_RESPONSE_CONTRACTS)
 HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
@@ -247,3 +253,18 @@ def test_project_child_document_arrays_remain_unpaginated_document_content() -> 
             assert f"#/components/schemas/{ref_schema_name}" in _property_refs(
                 component_schema["properties"][field_name]
             )
+
+
+def test_bounded_search_response_components_stay_free_of_pagination_metadata() -> None:
+    openapi = app.openapi()
+    components = openapi["components"]["schemas"]
+
+    for (path, method), schema_name in BOUNDED_SEARCH_RESPONSE_CONTRACTS.items():
+        component_schema = components[schema_name]
+
+        # A bounded search caps the result count with `limit` only: no offset paging
+        # and no pagination metadata fields leak into the response contract.
+        assert (PAGINATION_FIELDS - {"limit"}).isdisjoint(component_schema["properties"])
+        query_parameter_names = _operation_query_parameter_names(openapi, path, method)
+        assert "offset" not in query_parameter_names
+        assert "limit" in query_parameter_names

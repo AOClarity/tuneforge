@@ -22,6 +22,8 @@ import type {
   SyncTrustedPeerSchema,
   SyncTrustedPeerCreateRequest,
   SyncTrustedPeerResponse,
+  SourcePreviewResponse,
+  SourceSearchResponse,
 } from "../lib/api";
 import { resetPlaybackE2ETelemetry } from "../lib/playbackE2ETelemetry";
 import { resetPowerInhibitionDiagnostics } from "../lib/powerInhibition";
@@ -55,6 +57,7 @@ type MockJobSortBy = "activity" | "status" | TimestampJobSortField;
 const {
   resetMockApiState,
   setProjects,
+  setNavidromeTracks,
   setProjectAnalysis,
   setProjectChords,
   setProjectLyrics,
@@ -78,6 +81,8 @@ const {
   mockImportFromYoutube,
   mockImportFromNavidrome,
   mockGetNavidromeStatus,
+  mockSearchNavidrome,
+  mockPreviewYoutube,
   mockGetProject,
   mockGetAnalysis,
   mockGetChords,
@@ -227,6 +232,7 @@ const {
   let deferredSystemMediaControlListenResolver: (() => void) | null = null;
   let state: {
     projects: Array<Record<string, unknown>>;
+    navidromeTracks: Array<Record<string, unknown>>;
     analysisByProject: Record<string, Record<string, unknown> | null>;
     chordsByProject: Record<string, Record<string, unknown>>;
     lyricsByProject: Record<string, Record<string, unknown>>;
@@ -527,6 +533,10 @@ const {
     state.projects = clone(projects);
   }
 
+  function setNavidromeTracks(tracks: Array<Record<string, unknown>>) {
+    state.navidromeTracks = clone(tracks);
+  }
+
   function setProjectAnalysis(projectId: string, analysis: Record<string, unknown> | null) {
     state.analysisByProject[projectId] = analysis ? clone(analysis) : null;
   }
@@ -825,6 +835,16 @@ const {
     const demoProject = makeProject("proj_123", "Demo Song", "/tmp/demo.wav");
     state = {
       projects: [demoProject],
+      navidromeTracks: [
+        {
+          id: "track_katseye",
+          title: "Tonight I Might",
+          artist: "KATSEYE",
+          album: "SIS (Soft Is Strong)",
+          duration_seconds: 156,
+          imported: false,
+        },
+      ],
       analysisByProject: {
         proj_123: {
           project_id: "proj_123",
@@ -1813,6 +1833,27 @@ const {
   const mockGetRuntimePlatform = vi.fn((): "android" | "ios" | null => null);
   const mockGetMobileCapabilities = vi.fn(async (): Promise<unknown> => null);
   const mockGetNavidromeStatus = vi.fn(async (): Promise<{ configured: boolean }> => ({ configured: true }));
+  const mockSearchNavidrome = vi.fn(
+    async (params: { q: string; limit?: number }): Promise<SourceSearchResponse> => ({
+      query: params.q,
+      configured: true,
+      available: true,
+      tracks: clone(state.navidromeTracks) as SourceSearchResponse["tracks"],
+    }),
+  );
+  const mockPreviewYoutube = vi.fn(
+    async (ref: string): Promise<SourcePreviewResponse> => ({
+      ref,
+      source_kind: "youtube",
+      resolved_id: null,
+      title: null,
+      artist: null,
+      album: null,
+      duration_seconds: null,
+      cached: false,
+      suggested_display_name: null,
+    }),
+  );
   const mockGetExportCapabilities = vi.fn(async (): Promise<ExportCapabilitiesResponse> => ({
     capabilities: {
       platform: "desktop",
@@ -2882,6 +2923,7 @@ const {
   return {
     resetMockApiState,
     setProjects,
+    setNavidromeTracks,
     setProjectAnalysis,
     setProjectChords,
     setProjectLyrics,
@@ -2905,6 +2947,8 @@ const {
     mockImportFromYoutube,
     mockImportFromNavidrome,
     mockGetNavidromeStatus,
+    mockSearchNavidrome,
+    mockPreviewYoutube,
     mockGetProject,
     mockGetAnalysis,
     mockGetChords,
@@ -2976,6 +3020,7 @@ const {
 export {
   resetMockApiState,
   setProjects,
+  setNavidromeTracks,
   setProjectAnalysis,
   setProjectChords,
   setProjectLyrics,
@@ -3002,6 +3047,8 @@ export {
   mockImportFromYoutube,
   mockImportFromNavidrome,
   mockGetNavidromeStatus,
+  mockSearchNavidrome,
+  mockPreviewYoutube,
   mockGetProject,
   mockGetAnalysis,
   mockGetChords,
@@ -3084,6 +3131,8 @@ vi.mock("../lib/api", async (importOriginal) => {
       importFromYoutube: mockImportFromYoutube,
       importFromNavidrome: mockImportFromNavidrome,
       getNavidromeStatus: mockGetNavidromeStatus,
+      searchNavidrome: mockSearchNavidrome,
+      previewYoutube: mockPreviewYoutube,
       getProject: mockGetProject,
       getAnalysis: mockGetAnalysis,
       getChords: mockGetChords,
@@ -3533,6 +3582,8 @@ export function resetAppTestHarness() {
   mockImportFromNavidrome.mockClear();
   mockGetNavidromeStatus.mockReset();
   mockGetNavidromeStatus.mockResolvedValue({ configured: true });
+  mockSearchNavidrome.mockClear();
+  mockPreviewYoutube.mockClear();
   mockGetProject.mockClear();
   mockGetAnalysis.mockClear();
   mockGetChords.mockClear();
