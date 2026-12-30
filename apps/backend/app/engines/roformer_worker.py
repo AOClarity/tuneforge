@@ -23,6 +23,7 @@ from app.engines.mega_roformer import (
     MaskEstimator,
     RMSNorm,
     Transformer,
+    spectral_device_for,
 )
 from app.runtime_status import emit_runtime_event
 from app.utils.torch_runtime import choose_torch_device
@@ -46,6 +47,10 @@ _ConfigLoader.add_constructor("tag:yaml.org,2002:python/tuple", _load_tuple)
 
 class Roformer(nn.Module):
     """BS-RoFormer with config-driven head count and band layout."""
+
+    @property
+    def device(self) -> torch.device:
+        return next(self.parameters()).device
 
     def __init__(self, config: dict[str, Any]) -> None:
         super().__init__()
@@ -81,8 +86,12 @@ class Roformer(nn.Module):
         )
 
     def forward(self, raw_audio: Tensor) -> Tensor:
-        device = raw_audio.device
-        spectral_device = torch.device("cpu") if device.type == "mps" else device
+        # Parameters are authoritative: an input left on CPU still runs on the accelerator
+        # the weights were moved to, instead of mismatching devices inside the first layer.
+        device = self.device
+        if raw_audio.device != device:
+            raw_audio = raw_audio.to(device)
+        spectral_device = spectral_device_for(device)
         window = torch.hann_window(self.win_length, device=spectral_device)
         spectrum = torch.stft(
             raw_audio.flatten(0, 1).to(spectral_device),
@@ -163,11 +172,11 @@ def source_order_indices(config: dict[str, Any], sources: tuple[str, ...]) -> di
     return {source: names.index(source) for source in sources}
 
 
-def _overlap_weight(chunk_size: int, hop: int) -> Tensor:
+def _overlap_weight(chunk_size: int, hop: int, device: torch.device) -> Tensor:
     """Linear fade over the overlap region so overlap-add never divides by zero."""
-    weight = torch.ones(chunk_size)
-    weight[:hop] = torch.linspace(0.0, 1.0, hop)
-    weight[-hop:] = torch.linspace(1.0, 0.0, hop)
+    weight = torch.ones(chunk_size, device=device)
+    weight[:hop] = torch.linspace(0.0, 1.0, hop, device=device)
+    weight[-hop:] = torch.linspace(1.0, 0.0, hop, device=device)
     return weight
 
 
@@ -181,6 +190,11 @@ def chunked_predict(
     """Run overlap-added chunked inference over a padded, hop-stepped timeline."""
     if num_overlap < 1:
         raise ValueError("Roformer chunk overlap must be at least one.")
+    # The model device is authoritative for the overlap buffers too, so CPU-resident
+    # accumulators never mix with accelerator-resident predictions.
+    device = model.device
+    if mix.device != device:
+        mix = mix.to(device)
     hop = max(1, chunk_size // num_overlap)
     length = mix.shape[-1]
     total = length
@@ -193,9 +207,9 @@ def chunked_predict(
 
     n_stems = len(model.mask_estimators)
     channels = mix.shape[0]
-    totals = torch.zeros((n_stems, channels, padded.shape[-1]))
-    weights = torch.zeros(padded.shape[-1])
-    window = _overlap_weight(chunk_size, min(hop, chunk_size // 2))
+    totals = torch.zeros((n_stems, channels, padded.shape[-1]), device=device)
+    weights = torch.zeros(padded.shape[-1], device=device)
+    window = _overlap_weight(chunk_size, min(hop, chunk_size // 2), device)
     starts = list(range(0, padded.shape[-1] - chunk_size + 1, hop))
     if not starts:
         starts = [0]
@@ -272,7 +286,11 @@ def main() -> None:
     mix = torch.from_numpy(mix.T.copy())
     if mix.shape[0] != channels:
         raise ValueError("Roformer input channel count does not match the config.")
-    model.to(torch.device(device_name))
+    device = torch.device(device_name)
+    model.to(device)
+    # sf.read yields a CPU tensor; move it to the resolved device before inference so the
+    # forward path (and the chunked overlap buffers) never see a CPU/accelerator mismatch.
+    mix = mix.to(device)
 
     emit_runtime_event(
         stage="processing",

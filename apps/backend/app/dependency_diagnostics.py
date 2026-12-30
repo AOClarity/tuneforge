@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping, Sequence
 
 from fastapi import status
@@ -15,6 +16,12 @@ DEMUCS_DEPENDENCY_REMEDIATION = (
 )
 DEMUCS_CACHE_REMEDIATION = (
     "Connect to the internet and retry stem separation to download the model for this profile."
+)
+ROFORMER_DEPENDENCY_REMEDIATION = (
+    "Install the local backend stem dependencies required by BS-Roformer, then retry stem separation."
+)
+ROFORMER_CACHE_REMEDIATION = (
+    "Reinstall the pinned BS-Roformer model files into the TuneForge model cache, then retry stem separation."
 )
 WHISPER_DEPENDENCY_REMEDIATION = (
     "Install the local backend lyrics dependencies, then retry lyrics generation."
@@ -38,6 +45,16 @@ IMPORT_FAILURE_MARKERS = (
     "dlopen",
     "shared object file",
     "symbol not found",
+)
+WORKER_ERROR_CHAR_LIMIT = 220
+WORKER_ERROR_REDACTION = "<path>"
+_EXCEPTION_LINE_PATTERN = re.compile(
+    r"^(?:[A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*"
+    r"(?:Error|Exception|Interrupt|Interrupted|Exit|NotFound)\s*:\s*\S.*$"
+)
+# Absolute POSIX paths, home-relative paths, and Windows paths appearing in worker output.
+_USER_PATH_PATTERN = re.compile(
+    r"(?:~|\.{1,2})?/(?:[^\s'\"]+/)+[^\s'\"]*|[A-Za-z]:\\(?:[^\s'\"]+\\)*[^\s'\"]*"
 )
 
 
@@ -107,6 +124,52 @@ def demucs_failure_error(*, cache_status: str | None = None) -> AppError:
         "PROCESSING_FAILED",
         message,
         dependency="demucs",
+        operation="stem_separation",
+        remediation=remediation,
+        cache_status=cache_status,
+    )
+
+
+def roformer_dependency_missing_error(*, dependency: str = "bs-roformer") -> AppError:
+    return dependency_diagnostic_error(
+        "DEPENDENCY_MISSING",
+        "BS-Roformer is unavailable, so TuneForge cannot separate stems.",
+        dependency=dependency,
+        operation="stem_separation",
+        remediation=ROFORMER_DEPENDENCY_REMEDIATION,
+    )
+
+
+def roformer_failure_error(
+    *,
+    cache_status: str | None = None,
+    worker_error: str | None = None,
+) -> AppError:
+    if cache_status == "missing":
+        message = "BS-Roformer model files are missing, so TuneForge cannot separate stems."
+        remediation = ROFORMER_CACHE_REMEDIATION
+    elif cache_status == "corrupt":
+        message = "BS-Roformer model files are corrupt, so TuneForge cannot separate stems."
+        remediation = (
+            "Reinstall the pinned BS-Roformer model files to replace the corrupt model, then retry."
+        )
+    elif cache_status == "unreadable":
+        message = "BS-Roformer model files are unreadable, so TuneForge cannot separate stems."
+        remediation = "Check model cache permissions and retry stem separation."
+    elif cache_status == "download_failed":
+        message = "BS-Roformer model download failed, so TuneForge cannot separate stems."
+        remediation = "Check your network connection and retry stem separation."
+    else:
+        message = "BS-Roformer failed to separate stems."
+        remediation = (
+            "Verify the local BS-Roformer runtime and pinned model files, then retry stem separation."
+        )
+    if worker_error:
+        message = f"{message} Worker error: {worker_error}"
+    return dependency_diagnostic_error(
+        "PROCESSING_FAILED",
+        message,
+        dependency="bs-roformer",
         operation="stem_separation",
         remediation=remediation,
         cache_status=cache_status,
@@ -282,3 +345,25 @@ def cache_status_from_failure_text(text_parts: Iterable[object]) -> str | None:
     ):
         return "missing"
     return None
+
+
+def worker_exception_line(text_parts: Iterable[object]) -> str | None:
+    """Return the first trimmed, path-redacted exception line from worker output."""
+    for raw_line in _iter_failure_lines(text_parts):
+        line = " ".join(raw_line.split())
+        if not line or not _EXCEPTION_LINE_PATTERN.match(line):
+            continue
+        redacted = _USER_PATH_PATTERN.sub(WORKER_ERROR_REDACTION, line)
+        redacted = redacted[:WORKER_ERROR_CHAR_LIMIT].rstrip()
+        return redacted or None
+    return None
+
+
+def _iter_failure_lines(text_parts: Iterable[object]) -> Iterable[str]:
+    for part in text_parts:
+        if part is None:
+            continue
+        if isinstance(part, str):
+            yield from part.splitlines()
+        else:
+            yield str(part)

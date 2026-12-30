@@ -32,6 +32,11 @@ def _load_tuple(loader: _ConfigLoader, node: yaml.SequenceNode) -> tuple[Any, ..
 _ConfigLoader.add_constructor("tag:yaml.org,2002:python/tuple", _load_tuple)
 
 
+def spectral_device_for(device: torch.device) -> torch.device:
+    """torch.stft/istft are unreliable on MPS, so the spectral path deliberately stays on CPU."""
+    return torch.device("cpu") if device.type == "mps" else device
+
+
 class RMSNorm(nn.Module):
     def __init__(self, dim: int) -> None:
         super().__init__()
@@ -135,6 +140,10 @@ class MaskEstimator(nn.Module):
 
 
 class MegaRoformer(nn.Module):
+    @property
+    def device(self) -> torch.device:
+        return next(self.parameters()).device
+
     def __init__(self, config: dict[str, Any]) -> None:
         super().__init__()
         dim, heads, dim_head = (config[key] for key in ("dim", "heads", "dim_head"))
@@ -163,8 +172,12 @@ class MegaRoformer(nn.Module):
             )
 
     def forward(self, raw_audio: Tensor) -> Tensor:
-        device = raw_audio.device
-        spectral_device = torch.device("cpu") if device.type == "mps" else device
+        # Parameters are authoritative: an input left on CPU still runs on the accelerator
+        # the weights were moved to instead of mismatching devices inside the first layer.
+        device = self.device
+        if raw_audio.device != device:
+            raw_audio = raw_audio.to(device)
+        spectral_device = spectral_device_for(device)
         window = torch.hann_window(self.win_length, device=spectral_device)
         spectrum = torch.stft(raw_audio.flatten(0, 1).to(spectral_device), **self.stft_kwargs,
                               window=window, return_complex=True)

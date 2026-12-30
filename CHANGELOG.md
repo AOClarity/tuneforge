@@ -26,6 +26,10 @@ download, installation, verification, signature, and publication instructions.
   endpoint ignored conditional requests, so every play re-downloaded each stem in full.
 - Play iPhone audio as media instead of a call: playback no longer needs the ring/silent switch
   disengaged and no longer routes to the earpiece.
+- Separate stems with BS-Roformer SW on Apple silicon again; the GPU run no longer fails with a
+  tensor device mismatch partway through the first chunk.
+- Report BS-Roformer separation failures as BS-Roformer problems, including the worker's trimmed
+  error line, instead of the misleading "Demucs is unavailable" message.
 
 
 ## [1.9.0] - 2026-11-17
