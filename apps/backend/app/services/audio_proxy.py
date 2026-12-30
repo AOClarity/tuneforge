@@ -151,7 +151,7 @@ def transcode_preview_proxy(
         raise AppError("PROCESSING_FAILED", "FFmpeg timed out building the audio preview proxy.") from exc
     if completed.returncode != 0:
         raise AppError("PROCESSING_FAILED", "FFmpeg failed to build the audio preview proxy.")
-    validate_audio_file(destination_path, PREVIEW_PROXY_FORMAT)
+    validate_audio_file(destination_path, PREVIEW_PROXY_FORMAT, require_suffix=False)
 
 
 def ensure_audio_proxy(session: Session, artifact: Artifact, settings: Settings) -> Artifact | None:

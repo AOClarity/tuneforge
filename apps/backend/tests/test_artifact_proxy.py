@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -16,6 +17,7 @@ from app.db import SessionLocal, reconfigure_engine, run_migrations
 from app.models import Artifact, Project
 from app.services import audio_proxy
 from app.services.artifacts import refresh_artifact_file_metadata, register_artifact
+from app.engines.audio_encoding import validate_audio_file
 from app.services.audio_proxy import ensure_audio_proxy, proxy_path_for
 
 
@@ -34,6 +36,41 @@ def _write_wav(path: Path, frequency: float = 440.0) -> None:
     left = 0.4 * np.sin(2 * np.pi * frequency * timeline)
     right = 0.3 * np.sin(2 * np.pi * frequency * 1.5 * timeline)
     sf.write(path, np.column_stack([left, right]), sample_rate)
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg binary not installed")
+def test_real_transcode_produces_a_streamable_proxy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Exercises the real ffmpeg pass end to end.
+
+    Every other test in this module replaces `transcode_preview_proxy`, which hides the
+    validation that runs inside it. The first deployed run of this feature failed with
+    `INVALID_AUDIO_FILE: Audio filename does not match its declared format` because the
+    staging file is named `.<name>.m4a.part` and a suffix check rejected it. This test
+    does not monkeypatch the transcoder, so that class of bug cannot pass silently again.
+    """
+    monkeypatch.setenv("TUNEFORGE_PREVIEW_FORMAT", "m4a")
+    get_settings.cache_clear()
+    _prepare_database()
+    project_id = "proj_proxy_real_transcode"
+    artifact_id = "art_proxy_real_transcode_0001"
+    _register_audio_artifact(tmp_path, project_id, artifact_id)
+
+    with SessionLocal() as session:
+        parent = session.get(Artifact, artifact_id)
+        settings = get_settings()
+        proxy = ensure_audio_proxy(session, parent, settings)
+
+        assert proxy is not None
+        assert proxy.format == "m4a"
+        proxy_file = Path(proxy.path)
+        assert proxy_file.is_file()
+        assert proxy_file.suffix == ".m4a"
+        assert proxy_file.stat().st_size > 0
+        # No staging dotfile may survive a successful pass.
+        assert not list(proxy_file.parent.glob(".*.part"))
+        validate_audio_file(proxy_file, "m4a")
 
 
 class _FakeTranscoder:
