@@ -20,6 +20,13 @@ download, installation, verification, signature, and publication instructions.
 - Keep downloaded models in each TuneForge profile. Verified models work offline after
   installation. Updating may require a fresh download while the older cache remains on disk.
 
+### Fixed
+
+- Reuse audio that a phone or browser already holds when replaying a project. The artifact stream
+  endpoint ignored conditional requests, so every play re-downloaded each stem in full.
+- Play iPhone audio as media instead of a call: playback no longer needs the ring/silent switch
+  disengaged and no longer routes to the earpiece.
+
 
 ## [1.9.0] - 2026-11-17
 
