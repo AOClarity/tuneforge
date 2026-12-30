@@ -19,6 +19,9 @@ from app.dependency_diagnostics import (
     demucs_failure_error,
     dependency_from_import_failure_text,
     has_dependency_import_failure_text,
+    roformer_dependency_missing_error,
+    roformer_failure_error,
+    worker_exception_line,
 )
 from app.errors import AppError, JobCancelledError
 from app.runtime_status import is_runtime_event_payload, parse_json_payload
@@ -262,9 +265,11 @@ def _run_demucs_worker(
         if process.returncode != 0:
             if should_cancel and should_cancel():
                 raise JobCancelledError()
-            raise _demucs_worker_failure_error(stdout, stderr)
+            raise _worker_failure_error(model, stdout, stderr)
 
         if any(not output_path.exists() for output_path in expected_outputs):
+            if model == ROFORMER_STEM_MODEL_ID:
+                raise roformer_failure_error()
             raise demucs_failure_error()
 
         if on_progress:
@@ -317,6 +322,34 @@ def _demucs_worker_failure_error(stdout: str, stderr: str) -> AppError:
     if has_dependency_import_failure_text((stdout, stderr)):
         return demucs_dependency_missing_error()
     return demucs_failure_error(cache_status=cache_status_from_failure_text((stdout, stderr)))
+
+
+def _roformer_worker_failure_error(stdout: str, stderr: str) -> AppError:
+    dependency = dependency_from_import_failure_text(
+        (stdout, stderr),
+        {
+            "numpy": "numpy",
+            "soundfile": "soundfile",
+            "torch": "pytorch",
+            "einops": "einops",
+            "rotary_embedding_torch": "rotary-embedding-torch",
+            "yaml": "pyyaml",
+        },
+    )
+    if dependency is not None:
+        return roformer_dependency_missing_error(dependency=dependency)
+    if has_dependency_import_failure_text((stdout, stderr)):
+        return roformer_dependency_missing_error()
+    return roformer_failure_error(
+        cache_status=cache_status_from_failure_text((stdout, stderr)),
+        worker_error=worker_exception_line((stderr, stdout)),
+    )
+
+
+def _worker_failure_error(model: str, stdout: str, stderr: str) -> AppError:
+    if model == ROFORMER_STEM_MODEL_ID:
+        return _roformer_worker_failure_error(stdout, stderr)
+    return _demucs_worker_failure_error(stdout, stderr)
 
 
 def _start_output_reader(

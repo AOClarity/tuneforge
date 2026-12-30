@@ -370,3 +370,166 @@ def test_configured_demucs_cache_error_details_use_safe_fields(
         "cache_status": "missing",
     }
     assert str(tmp_path) not in str(exc_info.value.details)
+
+
+def _failure_popen(monkeypatch: pytest.MonkeyPatch, stderr: str, returncode: int = 1) -> None:
+    class FakeWorkerProcess:
+        def __init__(self) -> None:
+            self.returncode = returncode
+            self.stdout = None
+            self.stderr = None
+
+        def poll(self) -> int:
+            return self.returncode
+
+        def communicate(self) -> tuple[str, str]:
+            return "", self._stderr
+
+        def kill(self) -> None:
+            raise AssertionError("completed process should not be killed")
+
+    FakeWorkerProcess._stderr = stderr
+    monkeypatch.setattr(stems.subprocess, "Popen", lambda *_args, **_kwargs: FakeWorkerProcess())
+
+
+_ROFORMER_DEVICE_TRACEBACK = (
+    "Traceback (most recent call last):\n"
+    '  File "/Users/private/tuneforge/apps/backend/app/engines/mega_roformer.py", line 42, in forward\n'
+    "    return F.normalize(x, dim=-1) * self.scale * self.gamma\n"
+    "RuntimeError: Expected all tensors to be on the same device, but found at least "
+    "two devices, mps:0 and cpu!\n"
+)
+
+
+def test_roformer_worker_device_failure_reports_roformer_diagnostic(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _failure_popen(monkeypatch, _ROFORMER_DEVICE_TRACEBACK)
+
+    with pytest.raises(AppError) as exc_info:
+        stems.separate_roformer_sources(
+            tmp_path / "source.wav",
+            {"vocals": tmp_path / "vocals.wav"},
+            device="mps",
+            checkpoint=tmp_path / "model.ckpt",
+            config=tmp_path / "model.yaml",
+        )
+
+    error = exc_info.value
+    assert error.code == "PROCESSING_FAILED"
+    assert "Demucs" not in error.message
+    assert error.message == (
+        "BS-Roformer failed to separate stems. Worker error: RuntimeError: Expected all tensors "
+        "to be on the same device, but found at least two devices, mps:0 and cpu!"
+    )
+    assert error.details == {
+        "dependency": "bs-roformer",
+        "operation": "stem separation",
+        "remediation": (
+            "Verify the local BS-Roformer runtime and pinned model files, then retry stem separation."
+        ),
+    }
+    assert "/Users/private" not in str(error.message) + str(error.details)
+
+
+def test_roformer_worker_missing_dependency_reports_roformer_diagnostic(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _failure_popen(monkeypatch, "ModuleNotFoundError: No module named 'einops'")
+
+    with pytest.raises(AppError) as exc_info:
+        stems.separate_roformer_sources(
+            tmp_path / "source.wav",
+            {"vocals": tmp_path / "vocals.wav"},
+            checkpoint=tmp_path / "model.ckpt",
+            config=tmp_path / "model.yaml",
+        )
+
+    assert exc_info.value.code == "DEPENDENCY_MISSING"
+    assert exc_info.value.message == "BS-Roformer is unavailable, so TuneForge cannot separate stems."
+    assert exc_info.value.details == {
+        "dependency": "einops",
+        "operation": "stem separation",
+        "remediation": (
+            "Install the local backend stem dependencies required by BS-Roformer, "
+            "then retry stem separation."
+        ),
+    }
+
+
+def test_roformer_worker_corrupt_cache_reports_roformer_cache_diagnostic(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _failure_popen(monkeypatch, "RuntimeError: sha256 mismatch for /Users/private/model.ckpt")
+
+    with pytest.raises(AppError) as exc_info:
+        stems.separate_roformer_sources(
+            tmp_path / "source.wav",
+            {"vocals": tmp_path / "vocals.wav"},
+            checkpoint=tmp_path / "model.ckpt",
+            config=tmp_path / "model.yaml",
+        )
+
+    error = exc_info.value
+    assert error.message == (
+        "BS-Roformer model files are corrupt, so TuneForge cannot separate stems. "
+        "Worker error: RuntimeError: sha256 mismatch for <path>"
+    )
+    assert error.details["cache_status"] == "corrupt"
+    assert error.details["dependency"] == "bs-roformer"
+    assert "Demucs" not in error.message + str(error.details)
+    assert "/Users/private" not in str(error.message) + str(error.details)
+
+
+def test_demucs_worker_keeps_demucs_diagnostic_for_same_traceback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(stems.importlib.util, "find_spec", lambda _name: object())
+    _failure_popen(monkeypatch, _ROFORMER_DEVICE_TRACEBACK)
+
+    with pytest.raises(AppError) as exc_info:
+        stems.separate_two_stems(
+            tmp_path / "source.wav",
+            tmp_path / "vocals.wav",
+            tmp_path / "instrumental.wav",
+            model="htdemucs_ft",
+        )
+
+    assert exc_info.value.message == "Demucs is unavailable, so TuneForge cannot separate stems."
+    assert exc_info.value.details == {
+        "dependency": "demucs",
+        "operation": "stem separation",
+        "remediation": "Verify local Demucs setup and model assets, then retry stem separation.",
+    }
+
+
+def test_worker_exception_line_redacts_paths_and_trims() -> None:
+    from app.dependency_diagnostics import (
+        WORKER_ERROR_CHAR_LIMIT,
+        worker_exception_line,
+    )
+
+    long_error = "ValueError: " + "x" * (WORKER_ERROR_CHAR_LIMIT + 50)
+    extracted = worker_exception_line(
+        [
+            "Traceback (most recent call last):\n"
+            '  File "/Users/private/app/worker.py", line 10, in main\n'
+            "    run()\n"
+            "RuntimeError: expected all tensors on mps:0 and cpu at /Users/private/data\n"
+            + long_error,
+            None,
+        ]
+    )
+
+    assert extracted == (
+        "RuntimeError: expected all tensors on mps:0 and cpu at <path>"
+    )
+    trimmed = worker_exception_line([long_error])
+    assert trimmed is not None
+    assert len(trimmed) == WORKER_ERROR_CHAR_LIMIT
+    assert worker_exception_line(["no exception here\njust logs"]) is None
+    assert worker_exception_line([""]) is None
