@@ -204,6 +204,36 @@ def test_source_models_accept_import_options(client, sample_audio_file: Path, mo
     assert response.json()["project"]["display_name"] == "fixture"
 
 
+def test_source_import_accepts_bs_roformer_sw(
+    client, sample_audio_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fake_fetch_youtube(ref: str, cache_dir: Path, *, cookies_from_browser: bool = False) -> Path:
+        return sample_audio_file
+
+    monkeypatch.setattr("app.api.routes.sources.fetch_youtube", fake_fetch_youtube)
+    enqueued_ids = _enqueued_job_ids(client)
+
+    response = client.post(
+        "/api/v1/sources/youtube",
+        json={
+            "ref": "abc12345678",
+            "output_format": "flac",
+            "stem_model": "bs_roformer_sw",
+            "beat_backend": "built-in",
+        },
+    )
+
+    assert response.status_code == 200
+    project_id = response.json()["project"]["id"]
+    with SessionLocal() as session:
+        stem_jobs = list(
+            session.scalars(select(Job).where(Job.project_id == project_id, Job.type == "stems"))
+        )
+    assert [job.payload_json["stem_model"] for job in stem_jobs] == ["bs_roformer_sw"]
+    assert [job.payload_json["stem_model_label"] for job in stem_jobs] == ["BS-Roformer SW (6 stems)"]
+    assert enqueued_ids
+
+
 def test_source_records_invalid_ref_validation(client, monkeypatch: pytest.MonkeyPatch) -> None:
     response = client.post("/api/v1/sources/youtube", json={"ref": "   "})
     assert response.status_code == 422

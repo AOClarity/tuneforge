@@ -45,6 +45,10 @@ SUPPORTED_STEM_MODELS = {
     "two_stems",
     "two_stem",
     "htdemucs_ft",
+    "bs_roformer_sw",
+    "bs_roformer",
+    "roformer",
+    "roformer_sw",
 }
 LyricsLanguageOverride = Literal["none", "en", "pt", "es", "fr", "de", "it", "ja", "ko", "zh", "hi"]
 SUPPORTED_LYRICS_LANGUAGE_OVERRIDES: set[LyricsLanguageOverride] = {
@@ -82,7 +86,15 @@ class _SyncTimestampSchemaMixin:
         if value is None:
             return None
         return sync_datetime_to_rfc3339(value)
-SIX_STEM_MODEL_ALIASES = {"6_stems", "six_stems", "htdemucs_6s"}
+SIX_STEM_MODEL_ALIASES = {
+    "6_stems",
+    "six_stems",
+    "htdemucs_6s",
+    "bs_roformer_sw",
+    "bs_roformer",
+    "roformer",
+    "roformer_sw",
+}
 TWO_STEM_MODEL_ALIASES = {"2_stems", "two_stems", "two_stem", "htdemucs_ft"}
 SyncProjectStatus = Literal[
     "local",

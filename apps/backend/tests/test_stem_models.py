@@ -5,9 +5,15 @@ from pathlib import Path
 
 import pytest
 import soundfile as sf
+from pydantic import ValidationError
 
 from app.config import get_settings
 from app.db import SessionLocal
+from app.schemas import (
+    ProjectImportRequest,
+    SourceImportRequest,
+    StemRequest,
+)
 from app.services.projects import import_project
 from app.services.stem_models import configured_stem_model_repo, resolve_stem_model
 
@@ -234,3 +240,150 @@ def test_valid_demucs_model_bundle_has_inference_precedence(tmp_path: Path, monk
     get_settings.cache_clear()
 
     assert configured_stem_model_repo() == bundle / "demucs"
+
+
+ROFORMER_REQUEST_IDS = ("bs_roformer_sw", "bs_roformer", "roformer", "roformer_sw")
+
+
+@pytest.mark.parametrize("stem_model", ROFORMER_REQUEST_IDS)
+def test_stem_request_validates_bs_roformer_aliases(stem_model: str):
+    assert StemRequest(mode="stems", stem_model=stem_model).stem_model == stem_model
+
+
+@pytest.mark.parametrize("stem_model", ROFORMER_REQUEST_IDS)
+def test_stem_request_rejects_roformer_in_two_stem_mode(stem_model: str):
+    with pytest.raises(ValidationError, match="two_stem mode requires a two-stem model"):
+        StemRequest(mode="two_stem", stem_model=stem_model)
+
+
+def test_import_request_schemas_accept_bs_roformer_aliases():
+    assert ProjectImportRequest(
+        source_path="/tmp/song.wav", stem_model="bs_roformer_sw"
+    ).stem_model == "bs_roformer_sw"
+    assert SourceImportRequest(ref="abc12345678", stem_model="bs_roformer").stem_model == "bs_roformer"
+
+
+def test_stems_endpoint_accepts_bs_roformer_sw_and_runs_selected_model(
+    client, sample_stereo_audio_file: Path, monkeypatch
+):
+    from app.services import stem_models as stem_models_service
+
+    monkeypatch.setattr(
+        stem_models_service,
+        "_roformer_model_availability",
+        lambda: stem_models_service.StemModelAvailability(True),
+    )
+    selected_models: list[str] = []
+
+    def fake_separate_sources(
+        source_path: Path,
+        output_paths: dict[str, Path],
+        *,
+        model: str,
+        device: str,
+        model_repo=None,
+        on_progress=None,
+        should_cancel=None,
+        register_process=None,
+        unregister_process=None,
+    ):
+        del model_repo, should_cancel, register_process, unregister_process
+        selected_models.append(model)
+        signal, sample_rate = sf.read(source_path, always_2d=True)
+        for index, output_path in enumerate(output_paths.values(), start=1):
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            sf.write(output_path, signal * (index / 10), sample_rate)
+        if on_progress:
+            on_progress(98)
+        return {"engine": "bs-roformer", "model": model, "requested_device": device, "device": "cpu"}
+
+    monkeypatch.setattr("app.services.stems.separate_sources", fake_separate_sources)
+
+    project_id = _create_project_without_import_jobs(sample_stereo_audio_file)
+    response = client.post(
+        f"/api/v1/projects/{project_id}/stems",
+        json={"mode": "stems", "stem_model": "bs_roformer_sw", "output_format": "wav", "force": True},
+    )
+
+    assert response.status_code == 200
+    stem_job = response.json()["job"]
+    assert stem_job["stem_model"] == "bs_roformer_sw"
+    assert stem_job["stem_model_label"] == "BS-Roformer SW (6 stems)"
+
+    final_job = wait_for_job(client, stem_job["id"])
+    assert final_job["status"] == "completed"
+    assert selected_models == ["bs_roformer_sw"]
+
+    artifacts = client.get(f"/api/v1/projects/{project_id}/artifacts").json()["artifacts"]
+    roformer_stems = [
+        artifact for artifact in artifacts if artifact["metadata"].get("stem_model") == "bs_roformer_sw"
+    ]
+    assert {artifact["type"] for artifact in roformer_stems} == {
+        "vocal_stem",
+        "drums_stem",
+        "bass_stem",
+        "guitar_stem",
+        "piano_stem",
+        "other_stem",
+    }
+
+
+def test_stems_endpoint_rejects_two_stem_mode_with_bs_roformer(client, sample_stereo_audio_file: Path):
+    project_id = _create_project_without_import_jobs(sample_stereo_audio_file)
+    response = client.post(
+        f"/api/v1/projects/{project_id}/stems",
+        json={"mode": "two_stem", "stem_model": "bs_roformer_sw", "output_format": "wav"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_unavailable_bs_roformer_sw_fails_stem_job_like_other_models(
+    client, sample_stereo_audio_file: Path, monkeypatch
+):
+    from app.services import stem_models as stem_models_service
+
+    monkeypatch.setattr(
+        stem_models_service,
+        "_roformer_model_availability",
+        lambda: stem_models_service.StemModelAvailability(
+            False,
+            "Pinned BS-Roformer model files are missing.",
+            "Reinstall the pinned BS-Roformer model assets or repair the model cache, then retry.",
+            "missing",
+        ),
+    )
+
+    project_id = _create_project_without_import_jobs(sample_stereo_audio_file)
+    stem_job = client.post(
+        f"/api/v1/projects/{project_id}/stems",
+        json={"mode": "stems", "stem_model": "bs_roformer_sw", "output_format": "wav", "force": True},
+    ).json()["job"]
+    final_job = wait_for_job(client, stem_job["id"])
+
+    assert final_job["status"] == "failed"
+    assert final_job["error_message"] == (
+        "Pinned BS-Roformer model files are missing. Next: Reinstall the pinned BS-Roformer model "
+        "assets or repair the model cache, then retry."
+    )
+
+
+def test_projects_import_accepts_bs_roformer_sw(client, sample_audio_file: Path):
+    from sqlalchemy import select
+
+    from app.models import Job
+
+    response = client.post(
+        "/api/v1/projects/import",
+        json={"source_path": str(sample_audio_file), "stem_model": "bs_roformer_sw"},
+    )
+
+    assert response.status_code == 200
+    project_id = response.json()["project"]["id"]
+    with SessionLocal() as session:
+        stem_jobs = list(
+            session.scalars(select(Job).where(Job.project_id == project_id, Job.type == "stems"))
+        )
+    assert [job.payload_json["stem_model"] for job in stem_jobs] == ["bs_roformer_sw"]
+    assert [job.payload_json["stem_model_label"] for job in stem_jobs] == ["BS-Roformer SW (6 stems)"]
