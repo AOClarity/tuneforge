@@ -644,6 +644,20 @@ pub fn run() {
             app.manage(sync_transport);
             app.manage(system_media::SystemMediaState::new(app.handle().clone()));
             app.manage(power_inhibition);
+            #[cfg(target_os = "ios")]
+            {
+                // Web Audio playback in the webview never creates a PlaybackAudioSession,
+                // so it inherits the default ambient category: it routes to the earpiece
+                // and obeys the ring/silent switch instead of behaving like played media.
+                // This guard lives for the whole run; the native path's own guards share
+                // the process-wide session and only the last guard releases it.
+                let playback_session =
+                    native_audio::ios_session::PersistentPlaybackAudioSession::activate();
+                if let Some(error) = playback_session.error() {
+                    eprintln!("[tuneforge] iOS playback audio session inactive: {error}");
+                }
+                app.manage(playback_session);
+            }
             #[cfg(target_os = "linux")]
             install_linux_media_permission_handler(app.handle())?;
             Ok(())
