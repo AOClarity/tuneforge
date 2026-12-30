@@ -5,6 +5,11 @@ download, installation, verification, signature, and publication instructions.
 
 ## [Unreleased]
 
+### Fixed
+
+- Reuse audio that a phone or browser already holds when replaying a project. The artifact stream
+  endpoint ignored conditional requests, so every play re-downloaded each stem in full.
+
 ### Changed
 
 - Select the BS-Roformer SW six-stem separator from Settings, now the default stem model for new
