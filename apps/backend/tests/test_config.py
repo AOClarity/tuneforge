@@ -4,9 +4,17 @@ from pathlib import Path
 
 import pytest
 
-from app.config import _parse_additional_cors_origins, _parse_backend_host, get_settings
+from app.config import (
+    _parse_additional_cors_origins,
+    _parse_backend_host,
+    _parse_preview_bitrate,
+    _parse_preview_format,
+    get_settings,
+)
 
 _BACKEND_HOST_ERROR = r"TUNEFORGE_HOST must be one of: 127\.0\.0\.1, localhost, 0\.0\.0\.0\."
+_PREVIEW_FORMAT_ERROR = r"TUNEFORGE_PREVIEW_FORMAT must be one of: wav, m4a\."
+_PREVIEW_BITRATE_ERROR = r"TUNEFORGE_PREVIEW_BITRATE must look like '192k'"
 
 
 @pytest.mark.parametrize(
@@ -148,3 +156,65 @@ def test_section_device_defaults_to_auto(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.delenv("TUNEFORGE_SECTION_DEVICE", raising=False)
     get_settings.cache_clear()
     assert get_settings().section_device == "auto"
+
+
+@pytest.mark.parametrize("fmt", ["wav", "m4a"])
+def test_preview_format_accepts_supported_values(fmt: str) -> None:
+    assert _parse_preview_format(fmt) == fmt
+
+
+@pytest.mark.parametrize("fmt", ["WAV", " m4a "])
+def test_preview_format_normalizes_case_and_whitespace(fmt: str) -> None:
+    assert _parse_preview_format(fmt) == fmt.strip().lower()
+
+
+@pytest.mark.parametrize("fmt", ["", " ", "opus", "mp3", "m4a;rm", "flac"])
+def test_preview_format_rejects_unsupported_values(fmt: str) -> None:
+    with pytest.raises(ValueError, match=_PREVIEW_FORMAT_ERROR):
+        _parse_preview_format(fmt)
+
+
+@pytest.mark.parametrize("bitrate", ["192k", "128k", "96k", "320k", " 256k "])
+def test_preview_bitrate_accepts_supported_values(bitrate: str) -> None:
+    assert _parse_preview_bitrate(bitrate) == bitrate.strip().lower()
+
+
+@pytest.mark.parametrize(
+    "bitrate",
+    ["", " ", "192", "192K;rm", "abc", "192kbps", "192 k", "../x", "192k/", "12345k"],
+)
+def test_preview_bitrate_rejects_unsafe_values(bitrate: str) -> None:
+    with pytest.raises(ValueError, match=_PREVIEW_BITRATE_ERROR):
+        _parse_preview_bitrate(bitrate)
+
+
+def test_get_settings_reads_preview_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TUNEFORGE_PREVIEW_FORMAT", "m4a")
+    monkeypatch.setenv("TUNEFORGE_PREVIEW_BITRATE", "128k")
+    get_settings.cache_clear()
+    try:
+        assert get_settings().preview_format == "m4a"
+        assert get_settings().preview_bitrate == "128k"
+    finally:
+        get_settings.cache_clear()
+
+
+def test_get_settings_defaults_preview_to_wav(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TUNEFORGE_PREVIEW_FORMAT", raising=False)
+    monkeypatch.delenv("TUNEFORGE_PREVIEW_BITRATE", raising=False)
+    get_settings.cache_clear()
+    try:
+        assert get_settings().preview_format == "wav"
+        assert get_settings().preview_bitrate == "192k"
+    finally:
+        get_settings.cache_clear()
+
+
+def test_get_settings_rejects_invalid_preview_format(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TUNEFORGE_PREVIEW_FORMAT", "opus")
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(ValueError, match=_PREVIEW_FORMAT_ERROR):
+            get_settings()
+    finally:
+        get_settings.cache_clear()
